@@ -137,7 +137,7 @@ read / write = 状态读取 / 写入；pub / sub = 消息发布 / 订阅（规�
 
 OpenINC 客户端与 AsicSync 互不订阅对方的消息，一律经 IncOrch 中转
 
-> 注：状态事件总线集成 SONiC 的设计——三个数据库即 SONiC 的 `STATE_DB` / `APPL_DB` / `ASIC_DB`，消息总线即同一 Redis 实例的 Pub/Sub。本册对总线的操作接口与语义一律按 Redis 假设（Hash 表、`|` / : 分隔的键、keyspace 通知、`PUBLISH` / `SUBSCRIBE`），实现时可直接用 SONiC 的 `swsscommon`（`Table`、`SubscriberStateTable`、`NotificationProducer` / `NotificationConsumer`），也可用任何等价的 Redis 客户端。
+> 注：状态事件总线集成 SONiC 的设计——三个数据库即 SONiC 的 `STATE_DB` / `APPL_DB` / `ASIC_DB`，消息总线即同一 Redis 实例的 Pub/Sub。本册对总线的操作接口与语义一律按 Redis 假设（Hash 表、`|` / `:` 分隔的键、keyspace 通知、`PUBLISH` / `SUBSCRIBE`），实现时可直接用 SONiC 的 `swsscommon`（`Table`、`SubscriberStateTable`、`NotificationProducer` / `NotificationConsumer`），也可用任何等价的 Redis 客户端。
 
 **模块分工**
 
@@ -171,13 +171,13 @@ OpenINC 客户端与 AsicSync 互不订阅对方的消息，一律经 IncOrch �
 
 | 交互 | 方式 | 内容 | 定义于 |
 | --- | --- | --- | --- |
-| OpenINC 客户端 → IncOrch | 消息 | `GRP_ApplWritten`、`DEL_ApplDeleted`、`CHK_Request` | 2.3.3–2.3.5、2.4 |
+| OpenINC 客户端 → IncOrch | 消息 | `GRP_ApplWritten`、`DEL_ApplDeleted`、`CHK_Request` | [2.3.3](#233-通信组初始化)–[2.3.5](#235-一致性检查)、[2.4](#24-消息类型目录) |
 | IncOrch → OpenINC 客户端 | 消息 | `BOOT_Ready`、`GRP_Done`、`DEL_Done`、`CHK_Reply`、`EVT_PortStatus`、`EVT_Async` | [2.3](#23-工作流程)、[2.4](#24-消息类型目录) |
 | IncOrch → AsicSync | 消息 | `BOOT_CapQuery`、`EVT_PortProbe`、`GRP_AsicWritten`、`DEL_AsicDeleted`、`CHK_AsicRead` | [2.3](#23-工作流程)、[2.4](#24-消息类型目录) |
 | AsicSync → IncOrch | 消息 | `BOOT_CapReply`、`EVT_PortChanged`、`EVT_AsicFault`、`GRP_AsicDone`、`DEL_AsicDone`、`CHK_AsicReply` | [2.3](#23-工作流程)、[2.4](#24-消息类型目录) |
-| OpenINC 客户端 ↔ Redis | 状态读写 | 读 `STATE_DB`；写 `APPL_DB` 意图字段 | 2.2、[第 3 节](#3-openinc-客户端) |
-| IncOrch ↔ Redis | 状态读写 | 读 `APPL_DB`、`ASIC_DB`；写 `ASIC_DB` 意图字段、`STATE_DB`、`APPL_DB` oper 字段 | 2.2、[第 4 节](#4-incorch-模块) |
-| AsicSync ↔ Redis | 状态读写 | 读 `ASIC_DB` 意图字段；写 `ASIC_DB` 物理状态与 oper 字段 | 2.2、[第 5 节](#5-asicsync-模块) |
+| OpenINC 客户端 ↔ Redis | 状态读写 | 读 `STATE_DB`；写 `APPL_DB` 意图字段 | [2.2](#22-系统状态)、[第 3 节](#3-openinc-客户端) |
+| IncOrch ↔ Redis | 状态读写 | 读 `APPL_DB`、`ASIC_DB`；写 `ASIC_DB` 意图字段、`STATE_DB`、`APPL_DB` oper 字段 | [2.2](#22-系统状态)、[第 4 节](#4-incorch-模块) |
+| AsicSync ↔ Redis | 状态读写 | 读 `ASIC_DB` 意图字段；写 `ASIC_DB` 物理状态与 oper 字段 | [2.2](#22-系统状态)、[第 5 节](#5-asicsync-模块) |
 | OpenINC 客户端 ↔ IncManager | OpenINC 协议（RPC over TLS） | `Hello` / `Echo` / `CapabilityRequest` / `EmitLldp` / `ApplyRules` / `ReadState` / `AsyncEvent`，见《控制平面（集群）》[3.3](02-cluster-control.md#33-子系统服务及工作流程)、[7.1](02-cluster-control.md#71-openinc-协议) 节 | [第 3 节](#3-openinc-客户端) |
 | AsicSync ↔ 芯片 | SAI / 厂商 SDK | 能力查询、对象创建 / 删除 / 读取、端口状态、故障回调（本册以假设的接口集描述，[第 5 节](#5-asicsync-模块)） | [第 5 节](#5-asicsync-模块) |
 
@@ -209,7 +209,7 @@ OpenINC 客户端与 AsicSync 互不订阅对方的消息，一律经 IncOrch �
 
 写者规则 **MUST** 遵守：每个表项的意图字段只有一个写者，oper 字段只有一个写者，且二者不同；`STATE_DB` 只有 IncOrch 写；OpenINC 客户端不碰 `ASIC_DB`，AsicSync 不碰 `APPL_DB` 与 `STATE_DB`。这与 SONiC "配置意图与运行事实分库、分写者"的原则一致。
 
-三个库的键分隔符沿用 SONiC：`STATE_DB` 用 `|`，`APPL_DB` 与 `ASIC_DB` 用 :，`ASIC_DB` 的键另带 `ASIC_STATE:` 前缀。
+三个库的键分隔符沿用 SONiC：`STATE_DB` 用 `|`，`APPL_DB` 与 `ASIC_DB` 用 `:`，`ASIC_DB` 的键另带 `ASIC_STATE:` 前缀。
 
 #### 2.2.2 APPL_DB：配置状态（复用《控制平面（集群）》2.3.3 节）
 
@@ -267,20 +267,37 @@ OpenINC 客户端与 AsicSync 互不订阅对方的消息，一律经 IncOrch �
 | `ASIC_STATE:INC_SWITCH_CAPABILITY` | 与 `STATE_DB` 的 `INC_SWITCH_CAPABILITY\|switch` 相同 | AsicSync 从芯片查得的原始值 |
 | `ASIC_STATE:INC_PORT:<port_id>` | `mac`、`speed_bps`、`lanes`、`oper_state`、`sai_oid` | 端口物理状态与 SAI 端口对象句柄 |
 
-配置状态（IncOrch 写意图字段，AsicSync 写 `oper_status` / `sai_oid`）。左列是 `APPL_DB` 的来源对象，右列是拆解结果：
+配置状态由 IncOrch 写入意图字段，AsicSync 回填 `oper_status` 与 `sai_oid`。先按来源查找目标键，再按相同编号查阅字段与用途。
 
-| 来源（`APPL_DB`） | `ASIC_DB` 表项 | 意图字段 | 说明 |
-| --- | --- | --- | --- |
-| `INC_RB:<gid>` | `ASIC_STATE:INC_RB:<rb_id>` | `offset_bytes`、`length_bytes`、`layout[]` | 资源块，一比一 |
-| `INC_CONTEXT:<gid>` | `ASIC_STATE:INC_CONTEXT:<context_id>` | `mode`、`fanin`、`is_root`、`rb_payload`、`rb_degree`、`rb_arrived`、`array_n`、`window_w`、`reproducible` | 上下文；三个 `rb_*` 是指向 `INC_RB` 的间接层指针（[集群册 3.1.1 节](02-cluster-control.md#311-协议要配置的交换机抽象)） |
-| `INC_ENDPOINT:<gid>:<ep_id>` + `INC_PORT_IP` | `ASIC_STATE:INC_ENDPOINT:<context_id>:<endpoint_id>` | `local_ip`、`local_qp`、`egress_port`、`psn_init`、`to_pipe`、`from_pipe` | 端点；`local_ip` 由 `INC_PORT_IP` 连接得到，`to/from_pipe` 仅 Mode-III |
-| `INC_PIPE:<gid>:<pipe_id>` | `ASIC_STATE:INC_PIPE:<context_id>:<pipe_id>` | `direction`、`fanin`、`psn_start`、`slot_count`、`window`、`from_eps[]`、`to_eps[]` | 管道，仅 Mode-III |
-| `INC_LOOKUP_RULE.{match_tuple, match_opcode, invocation, outs}` | `ASIC_STATE:INC_FLOW_MATCH:<rule_id>` | `sip`、`dip`、`dest_qp`、`opcode`、`priority`、`call_profile_id`、`replication_group_id`、`binding_id` | 大表第一跳：头部匹配 → 调用、出端点集合、绑定号；出端点集合依据调用配置 |
-| `INC_LOOKUP_RULE.{ctx, ep, class}` | `ASIC_STATE:INC_FLOW_BINDING:<binding_id>` | `context_id`、`endpoint_id`、`class_profile_id`、`pipe_id`、`ref_count` | 大表第二跳：绑定号 → 与调用无关的四个外键，共享行：同一端点、同一类别的各调用共用 |
-| `INC_LOOKUP_RULE.invocation` | `ASIC_STATE:INC_CALL_PROFILE:<call_profile_id>` | `primitive`、`operator`、`data_type`、`ref_count` | 调用，共享行：同一 `(原语, 算子, 类型)` 只存一份 |
-| `INC_LOOKUP_RULE.class` + `INC_CONTEXT.mode` | `ASIC_STATE:INC_CLASS_PROFILE:<class_profile_id>` | `class`、`action_chain[]`、`ack_policy`、`ref_count` | 类别 → 数据面模块动作链，共享行，按模式预置（[4.2 节](#42-crt_switchcfg-的拆解从-rulebatch-到-asic_db-小表)） |
-| `INC_LOOKUP_RULE.outs[]` | `ASIC_STATE:INC_REPLICATION_GROUP:<replication_group_id>` | `members[]`、`ref_count` | 出端点集合，共享行：相同成员集只存一份；由匹配行按调用引用 |
-| （IncOrch 内部） | `ASIC_STATE:INC_MAP:<appl_key>` | `asic_keys[]` | 正向映射：一条 `APPL_DB` 表项拆成了哪些 `ASIC_DB` 行，供删除时反推（[4.4 节](#44-删除的反向推导)） |
+**对象与键的映射**
+
+| 编号 | 来源（`APPL_DB`） | 目标键（`ASIC_DB`） |
+| --- | --- | --- |
+| 01 | `INC_RB:<gid>` | `ASIC_STATE:INC_RB:<rb_id>` |
+| 02 | `INC_CONTEXT:<gid>` | `ASIC_STATE:INC_CONTEXT:<context_id>` |
+| 03 | `INC_ENDPOINT:<gid>:<ep_id>` + `INC_PORT_IP` | `ASIC_STATE:INC_ENDPOINT:<context_id>:<endpoint_id>` |
+| 04 | `INC_PIPE:<gid>:<pipe_id>` | `ASIC_STATE:INC_PIPE:<context_id>:<pipe_id>` |
+| 05 | `INC_LOOKUP_RULE.{match_tuple, match_opcode, invocation, outs}` | `ASIC_STATE:INC_FLOW_MATCH:<rule_id>` |
+| 06 | `INC_LOOKUP_RULE.{ctx, ep, class}` | `ASIC_STATE:INC_FLOW_BINDING:<binding_id>` |
+| 07 | `INC_LOOKUP_RULE.invocation` | `ASIC_STATE:INC_CALL_PROFILE:<call_profile_id>` |
+| 08 | `INC_LOOKUP_RULE.class` + `INC_CONTEXT.mode` | `ASIC_STATE:INC_CLASS_PROFILE:<class_profile_id>` |
+| 09 | `INC_LOOKUP_RULE.outs[]` | `ASIC_STATE:INC_REPLICATION_GROUP:<replication_group_id>` |
+| 10 | （IncOrch 内部） | `ASIC_STATE:INC_MAP:<appl_key>` |
+
+**意图字段与用途**
+
+| 编号 | 意图字段 | 说明 |
+| --- | --- | --- |
+| 01 | `offset_bytes`、`length_bytes`、`layout[]` | 资源块，一比一 |
+| 02 | `mode`、`fanin`、`is_root`、`rb_payload`、`rb_degree`、`rb_arrived`、`array_n`、`window_w`、`reproducible` | 上下文；三个 `rb_*` 是指向 `INC_RB` 的间接层指针（[集群册 3.1.1 节](02-cluster-control.md#311-协议要配置的交换机抽象)） |
+| 03 | `local_ip`、`local_qp`、`egress_port`、`psn_init`、`to_pipe`、`from_pipe` | 端点；`local_ip` 由 `INC_PORT_IP` 连接得到，`to/from_pipe` 仅 Mode-III |
+| 04 | `direction`、`fanin`、`psn_start`、`slot_count`、`window`、`from_eps[]`、`to_eps[]` | 管道，仅 Mode-III |
+| 05 | `sip`、`dip`、`dest_qp`、`opcode`、`priority`、`call_profile_id`、`replication_group_id`、`binding_id` | 大表第一跳：头部匹配 → 调用、出端点集合、绑定号；出端点集合依据调用配置 |
+| 06 | `context_id`、`endpoint_id`、`class_profile_id`、`pipe_id`、`ref_count` | 大表第二跳：绑定号 → 与调用无关的四个外键，共享行：同一端点、同一类别的各调用共用 |
+| 07 | `primitive`、`operator`、`data_type`、`ref_count` | 调用，共享行：同一 `(原语, 算子, 类型)` 只存一份 |
+| 08 | `class`、`action_chain[]`、`ack_policy`、`ref_count` | 类别 → 数据面模块动作链，共享行，按模式预置（[4.2 节](#42-crt_switchcfg-的拆解从-rulebatch-到-asic_db-小表)） |
+| 09 | `members[]`、`ref_count` | 出端点集合，共享行：相同成员集只存一份；由匹配行按调用引用 |
+| 10 | `asic_keys[]` | 正向映射：一条 `APPL_DB` 表项拆成了哪些 `ASIC_DB` 行，供删除时反推（[4.4 节](#44-删除的反向推导)） |
 
 每条配置表项另有 AsicSync 回填的 `oper_status`（`PENDING` / `INSTALLED` / `FAILED`）与 `sai_oid`（芯片对象句柄，只有 AsicSync 解释）。
 
@@ -886,11 +903,13 @@ IncManager 的 `CRT_SwitchCfg` 经 OpenINC 服务器变成四条 `ApplyRules(Rul
 | `m2_ctrl` | `CTRL` | — | Mode-II |
 | `m2_up` | `UP_DATA` | — | Mode-II |
 | `m2_down` | `DOWN_DATA` | — | Mode-II |
-| `m2_ack` | `ACK` | `REFLECT` | Mode-II |
-| `m2_nak` | `NAK` | `REFLECT` | Mode-II |
+| `m2_ack` | `ACK` | `REFLECT`（AllReduce） | Mode-II |
+| `m2_nak` | `NAK` | `REFLECT`（AllReduce） | Mode-II |
 | `m3_ctrl` | `CTRL` | — | Mode-III |
 | `m3_data` | `DATA` | `PER_HOP` | Mode-III |
 | `m3_ack` | `ACK` | `CONSUME` | Mode-III |
+
+上表的 Mode-II 确认策略以 AllReduce 为例。Reduce 需向各源分发反馈，Broadcast 按所有接收分支的累计进度处理反馈，不能套用反射策略。Mode-III 由本节点消费 ACK 和序列错误 NAK，依据 AETH 区分。
 
 **处理动作与顺序**
 
@@ -902,12 +921,12 @@ IncManager 的 `CRT_SwitchCfg` 经 OpenINC 服务器变成四条 `ApplyRules(Rul
 | `m2_ack` | `TRANSLATE, FORWARD` |
 | `m2_nak` | `TRANSLATE, FORWARD` |
 | `m3_ctrl` | `SET_INVOCATION` |
-| `m3_data` | `CHECK_WINDOW, CHECK_DUP, SEND_ACK, AGGREGATE, REPLICATE, TRANSLATE, FORWARD` |
-| `m3_ack` | `RECEIVE_ACK, ADVANCE_WINDOW, RECYCLE` |
+| `m3_data` | `CHECK_WINDOW, CHECK_DUP, AGGREGATE, SEND_ACK, REPLICATE, TRANSLATE, FORWARD` |
+| `m3_ack` | `RECEIVE_ACK` 后按反馈类型和有效范围决定窗口推进、回收与重传 |
 
-动作链与[《概况和数据平面》6.1 节](01-data-plane.md#61-概述与模块)[图 7](01-data-plane.md#图-7-mode-ii-单节点模块流水线lookuptable-按报文类别分派到三条通路)（Mode-II）、[7.1 节](01-data-plane.md#71-概述)[图 9](01-data-plane.md#图-9-mode-iii-单节点模块流水线新增-ack-收发与逐跳重传虚线为触发关系)（Mode-III）的模块流水线一一对应；Mode-I 由芯片全栈终结 RoCE，不经查询表拆解，本册不展开。
+动作链与[《概况和数据平面》6.1 节](01-data-plane.md#61-概述与模块)[图 7](01-data-plane.md#图-7-mode-ii-单节点模块流水线lookuptable-按报文类别分派到三条通路)（Mode-II）、[7.1 节](01-data-plane.md#71-概述)[图 9](01-data-plane.md#图-9-mode-iii-单节点模块流水线新增-ack-收发与逐跳重传虚线为触发关系)（Mode-III）的模块流水线配合使用。表中动作列为逻辑功能，执行条件以数据面 [6.6 节](01-data-plane.md#66-算法规范性伪代码)和 [7.8 节](01-data-plane.md#78-算法规范性伪代码)为准。仅首次有效输入参与规约，连续完成后才可回收。重复报文仍可触发必要的重发或确认；Mode-I 由芯片全栈终结 RoCE，不经查询表拆解，本册不展开。
 
-`EP` 类别：`INC_ENDPOINT:<gid>:<ep_id>` → `ASIC_STATE:INC_ENDPOINT:<gid>:<ep_id>`，`local_ip` 由 `INC_PORT_IP:<port_id>` 连接得到，`local_qp = qp`，`egress_port = port_id`；Mode-III 时按 `INC_PIPE` 的 `from_eps[]` / `to_eps[]` 反填每个端点的 `to_pipe` / `from_pipe`。`INC_PIPE:<gid>:<pipe_id>` → `ASIC_STATE:INC_PIPE:<gid>:<pipe_id>`，`direction` 由 `to_eps` 是否为根方向判定（`AGGREGATE` / `BROADCAST`）。
+`EP` 类别：`INC_ENDPOINT:<gid>:<ep_id>` → `ASIC_STATE:INC_ENDPOINT:<gid>:<ep_id>`，`local_ip` 由 `INC_PORT_IP:<port_id>` 连接得到，`local_qp = qp`，`egress_port = port_id`；Mode-III 时按 `INC_PIPE` 的 `from_eps[]` / `to_eps[]` 反填每个端点的 `to_pipe` / `from_pipe`。`INC_PIPE:<gid>:<pipe_id>` → `ASIC_STATE:INC_PIPE:<gid>:<pipe_id>`，非根节点的 `direction` 由 `to_eps` 是否为根方向判定（`AGGREGATE` / `BROADCAST`）。
 
 Mode-III 根节点只有一个管道，连接上行数据报文和下行结果报文；该管道完成聚合后直接向子方向输出结果，不拆成独立的上行管道和下行管道。
 
@@ -963,7 +982,7 @@ ASIC_STATE:INC_REPLICATION_GROUP:rg_ep2_ep4      members=ep2,ep4  ref_count=1
 ASIC_STATE:INC_REPLICATION_GROUP:rg_ep2          members=ep2      ref_count=1
 
 ASIC_STATE:INC_CONTEXT:7            mode=II fanin=2 is_root=false
-                                    rb_payload=rb9:0 rb_degree=rb9:1 rb_arrived=-
+                                    rb_payload=rb9:0 rb_degree=rb9:1 rb_arrived=rb9:2
                                     array_n=4096 window_w=2048 reproducible=false
 ASIC_STATE:INC_ENDPOINT:7:ep2       local_ip=10.0.1.1 local_qp=0x1a2 egress_port=Ethernet4 psn_init=0
 ASIC_STATE:INC_MAP:INC_LOOKUP_RULE:7:r2   asic_keys=INC_FLOW_MATCH:r2,INC_FLOW_BINDING:b_ep2_up,
@@ -971,12 +990,14 @@ ASIC_STATE:INC_MAP:INC_LOOKUP_RULE:7:r2   asic_keys=INC_FLOW_MATCH:r2,INC_FLOW_B
                                           INC_REPLICATION_GROUP:rg_ep5
 ```
 
+本例的分片上界为每条消息 1 个 MTU（`M=1`），因此 `window_w=2048` 对应 2048 个报文，`array_n=4096` 个槽。抵达位图由 `rb_arrived` 指向。
+
 三条规则共用一行调用 profile（`ref_count = 3`），大表里重复三次的 `(ALLREDUCE, SUM)` 只存了一份。若 IncManager 再为同一组预装 Reduce、Broadcast 的调用行（`2N + 1` 规则族），只新增匹配行及其出端点集合，`b_ep2_up` 等绑定行原样复用、`ref_count` 递增；一个组再多几十条规则，共享行也不再增加——这就是"极小化表项规模"的含义。
 
 ### 4.3 顺序、校验与回滚
 
 1. 依赖存在性：处理 `CTX` 批次时 `INC_RB:<gid>` **MUST** 已在 `APPL_DB` 且 `oper_status = INSTALLED`；`EP` 依赖 `CTX`；`TBL` 依赖 `CTX` 与所引用的全部 `EP`。缺失即整批失败，`reason = DEPENDENCY_MISSING`，不等待、不重试——顺序由 IncManager 的发布次序保证（[集群册 3.3.4 节](02-cluster-control.md#334-交换机规则下发)），到本机仍缺失说明上游已出错；
-2. 能力校验：`mode ∈ supported_modes`、`fanin ≤ max_fanin`、`array_n ≥ 2 · window_w`（[《概况和数据平面》6.8 节](01-data-plane.md#68-参数设置)）、资源块区间不越过 `sram_total_bytes`、端点 / 管道 / 上下文数不超 `max_*`；违反即整批失败，`reason` 取集群册错误码（`BAD_ACTION` / `BAD_MATCH` / `RESOURCE_EXHAUSTED` / `CONTEXT_NOT_FOUND`）；
+2. 能力校验：核对 `mode ∈ supported_modes`，聚合时要求 `1 ≤ fanin ≤ max_fanin`。`max_fanin` 由本机按芯片和模式取得，不读作 OpenINC 上报字段。Mode-II 和 Mode-III 使用与主机、控制器约定的每消息最大报文数 `M`，要求 `array_n ≥ 2 × M × window_w`（[数据面 6.8 节](01-data-plane.md#68-参数设置)、[7.9 节](01-data-plane.md#79-参数设置)）。用足够宽的整数校验乘积、资源块边界和各对象数量上限。无法验证或超出能力时整批失败，按原因返回 `BAD_ACTION`、`BAD_MATCH`、`RESOURCE_EXHAUSTED` 或 `CONTEXT_NOT_FOUND`。
 3. 批内原子：一批的行要么全部 `INSTALLED`，要么全部回退。`GRP_AsicDone` 报告部分失败时，IncOrch 对已成功的行按相反顺序发一条内部的 `DEL_AsicDeleted`，等 `DEL_AsicDone` 后删除本批全部行与映射，共享行的 `ref_count` 回退，`APPL_DB` 该批表项 `oper_status = FAILED`；
 4. 批间：本机不做跨批回滚。一个类别失败后，IncManager 收到 `RuleBatchAck(ok = false)` 即按[集群册 3.3.4 节](02-cluster-control.md#334-交换机规则下发)第 4 条对整组逆序回滚，会以 `DSTR_SwitchDel` 逐类别下发删除，本机按 [2.3.4 节](#234-通信组销毁)处理即可。
 
@@ -1054,7 +1075,7 @@ AsicSync 在角色上等于 SONiC 的 `syncd` + 厂商 SAI 库。差别是本册
 ### 6.1 Redis 约定
 
 - 实例：本机一个 Redis 实例（SONiC 交换机上即 `database` 容器里的那个），逻辑库沿用 SONiC 编号：`APPL_DB = 0`、`ASIC_DB = 1`、`STATE_DB = 6`，以 `database_config.json` 为准。它与 IncManager 的 `INC_DB`（[集群册 7.3 节](02-cluster-control.md#73-持久状态存储redis-与-inc_db)）是两台机器上的两个实例，互不相通，只经 OpenINC 协议对接；
-- 键与值：每个表项一个 Hash；分隔符 `STATE_DB` 用 `|`，`APPL_DB` / `ASIC_DB` 用 :；列表型字段以逗号分隔或 JSON 数组存于单个字段；
+- 键与值：每个表项一个 Hash；分隔符 `STATE_DB` 用 `|`，`APPL_DB` / `ASIC_DB` 用 `:`；列表型字段以逗号分隔或 JSON 数组存于单个字段；
 - 消息：通道名 = `inc:` + 消息类型小写（`inc:grp_applwritten`）；消息为 JSON 信封 `{type, msg_id, ts_ns, source, ctx}`，与[集群册 7.2.1 节](02-cluster-control.md#721-通道与消息约定)相同；Redis Pub/Sub 为 at-most-once，消息不承载不可重建的信息——订阅者掉线重连后按 [2.2 节](#22-系统状态)的库重建：IncOrch 扫描 `APPL_DB` 中 `oper_status = PENDING` 的表项重新拆解，AsicSync 扫描 `ASIC_DB` 中 `PENDING` / `DELETE_PENDING` 的行重新执行；
 - 可观测性：三个库 **MAY** 开启 keyspace 通知，供 CLI / 遥测订阅表项变化；三个模块自身不依赖 keyspace 通知，只依赖上述消息。
 
@@ -1077,7 +1098,11 @@ boot():                                                   // 2.3.1 第 1 步
 on_rpc("GetCapabilities", req):                           // 2.3.2 第 1–2 步
     cap = state.read("INC_SWITCH_CAPABILITY|switch")
     ports = state.read_all("INC_PORT|*")
-    return CapabilityReply(node_role=SWITCH, **cap, ports=ports)
+    // 按集群册 7.1.3 节逐字段映射，排除 generation、时间戳及本地能力上限
+    caps = project_capability_fields(cap)
+    port_list = [PortInfo(port_id=id, mac=p.mac, ip=p.ip, speed_bps=p.speed_bps,
+                          oper_state=p.oper_state) for id, p in ports.items()]
+    return CapabilityReply(node_id=local_node_id, node_role=SWITCH, ports=port_list, **caps)
 
 on_rpc("EmitLldp", req):                                  // 2.3.2 第 3–4 步
     netdev(req.port_id).send_raw(ethertype=0x88CC, payload=req.tlv_payload)
@@ -1279,8 +1304,8 @@ on_message("CHK_AsicRead", msg):
 
 | 对端 | 接口面 | 本册的角色 |
 | --- | --- | --- |
-| [《控制平面（集群）》](02-cluster-control.md) | OpenINC 协议（`Hello` / `Echo` / `CapabilityRequest` / `EmitLldp` / `ApplyRules` / `ReadState` / `AsyncEvent`）；`RuleBatch` 四类别；配置状态对象（[2.3.3 节](#233-通信组初始化)） | 本册是 IncAgent 的实现规范：`RuleBatch` 在本机的落库形态、能力与事件的产生方式；`APPL_DB` 直接复用该册的配置状态数据结构 |
-| [《概况和数据平面》](01-data-plane.md) | 查询表统一结构（[3.2 节](#32-状态访问与在途请求)）、各模式的模块流水线（[6.1](#61-redis-约定) / 7.1 节）、参数约束（6.8 / 7.9 节） | 本册的 `ASIC_DB` 小表是查询表的一种存储分解，动作链对应模块流水线 |
+| [《控制平面（集群）》](02-cluster-control.md) | OpenINC 协议（`Hello` / `Echo` / `CapabilityRequest` / `EmitLldp` / `ApplyRules` / `ReadState` / `AsyncEvent`）；`RuleBatch` 四类别；配置状态对象（[2.3.3 节](02-cluster-control.md#233-配置状态数据结构)） | 本册是 IncAgent 的实现规范：`RuleBatch` 在本机的落库形态、能力与事件的产生方式；`APPL_DB` 直接复用该册的配置状态数据结构 |
+| [《概况和数据平面》](01-data-plane.md) | 查询表统一结构（[3.2 节](01-data-plane.md#32-交换机查询表)）、各模式的模块流水线（[6.1](01-data-plane.md#61-概述与模块) / [7.1](01-data-plane.md#71-概述) 节）、参数约束（[6.8](01-data-plane.md#68-参数设置) / [7.9](01-data-plane.md#79-参数设置) 节） | 本册的 `ASIC_DB` 小表是查询表的一种存储分解，动作链对应模块流水线 |
 | SONiC / SAI | `STATE_DB` / `APPL_DB` / `ASIC_DB` 三库与 Redis Pub/Sub；SAI experimental 扩展的对象模型 | 本册复用三库分工，INC 对象以 SAI experimental 扩展形式假设（[5.1 节](#51-假设的芯片驱动接口)） |
 
 配置链路（与[集群册第 10 节](02-cluster-control.md#10-与其他两份规范的接口)衔接）：
@@ -1295,8 +1320,8 @@ IncManager ─ CRT_SwitchCfg ─► OpenINC server ─ ApplyRules(RuleBatch) ─
 
 ## 8 参考文献
 
-1. [《控制平面（集群）》](02-cluster-control.md)v1.2（本文档族）—— 体系结构方法论、状态与消息定义、OpenINC 协议、`RuleBatch`。
-2. [《概况和数据平面》](01-data-plane.md)v1.2（本文档族）—— 查询表语义、模块流水线、参数约束。
+1. [《控制平面（集群）》](02-cluster-control.md) v1.2（本文档族）—— 体系结构方法论、状态与消息定义、OpenINC 协议、`RuleBatch`。
+2. [《概况和数据平面》](01-data-plane.md) v1.2（本文档族）—— 查询表语义、模块流水线、参数约束。
 3. SONiC（Software for Open Networking in the Cloud）。
 4. Switch Abstraction Interface（SAI，OCP）。
 5. EPIC: Abstraction and Polymorphism of In-Network Collectives on Ethernet（ACM SIGCOMM'26）。

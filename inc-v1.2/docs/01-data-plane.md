@@ -82,13 +82,13 @@
 | 符号 | 含义 |
 | --- | --- |
 | `U` | 最大传输单元 MTU，单位为字节 |
-| `M` | 消息长度，单位为 MTU（一个消息为 `M×U` 字节） |
+| `M` | 每条消息的 MTU 数，消息按 `M × U` 字节计。长度可变时，按该组允许的最大 MTU 数计算窗口上界 |
 | `W` | 端侧协议栈滑动窗口长度，单位为消息（一个窗口为 `M×W×U` 字节） |
-| `N` | 通信组在一台交换机上报文抵达数组、聚合缓冲区、聚合度数组等状态数组的长度（各数组长度相同） |
-| `H` | 聚合树深度 |
+| `N` | 状态数组长度，单位为报文槽。流量模式数量 `2N+1` 中的 `N` 局部指组内成员数，与槽数无关 |
+| `H` | 聚合树从根到最深叶的层数，根为第 1 层，最长单向路径有 `H−1` 跳 |
 | `D` | 聚合树节点度（扇入度参考值） |
-| `B` | 链路（单向）带宽 |
-| `L` | 一跳链路时延 |
+| `B` | 单向有效带宽，单位为字节/秒。以比特/秒表示时先除以 8 |
+| `L` | 单跳单向时延，单位为秒 |
 | `S` | 一次原语调用传输的应用数据总量，单位为字节 |
 | `PSN` | RoCE BTH 报文序列号（Packet Sequence Number） |
 | `FAN-IN` | 某聚合点入向端点数（聚合完成判定阈值） |
@@ -163,7 +163,7 @@ flowchart TB
 - **(e)** IncManager 与 IncAgent 之间：南向控制信道（见[《控制平面（集群）》](02-cluster-control.md)）
 - **(f)** IncAgent 与 IncEngine 之间：寄存器/查询表配置（见[《控制平面（交换机）》](03-switch-control.md)）
 
-虚线（╎ ╌ ┈）= 控制平面链路与层间接口；实线 = 数据平面链路
+等宽原图中，虚线（╎ ╌ ┈）= 控制平面链路与层间接口；实线 = 数据平面链路
 
 IncManager + IncAgent 构成控制平面；IncEngine 位于网络层，为数据平面的在网计算引擎；
 
@@ -247,9 +247,9 @@ ep1 │       │ ep3         ep7 │       │ ep9
 
 每个端点由 `<IP, QP>` 定位，并同时持有发送状态（`send_state`）与接收状态（`recv_state`）
 
-下行（根→叶，即图示箭头方向）：随路复制 —— AllReduce 结果 / Broadcast 数据方向
+下行（根→叶，图中自上而下）：随路复制 —— AllReduce 结果 / Broadcast 数据方向
 
-上行（叶→根，图示箭头反方向）：随路聚合 —— AllReduce/Reduce 数据方向
+上行（叶→根，图中自下而上）：随路聚合 —— AllReduce/Reduce 数据方向
 
 本标准在网计算部分支持以下六种通信模式（原语），其中前三种为基础原语，后三种由基础原语派生（见[第 8 节](#8-派生原语)）：
 
@@ -381,8 +381,10 @@ flowchart TB
 | `UDP.dport` | 16b | RoCEv2 固定 =`4791`。 |
 | `BTH.OpCode` | 8b | RoCE 操作码：`SEND Only with Immediate(5)`=控制分组；`SEND(0/1/2/4)`=数据；`Acknowledge(17)`=ACK/NAK。用于流分类。 |
 | `BTH.Dest-QP` | 24b | 目的 QP；转发时由 `TranslateHeader` 改写为下一跳端点 QP。 |
-| `BTH.PSN` | 24b | 全局 PSN。聚合槽寻址 `idx = PSN % N`；叶交换机经 send/recv offset 在全局 PSN 与端侧本地 PSN 间转换。 |
+| `BTH.PSN` | 24b | 线上 PSN。换算偏移并展开回绕后以逻辑 PSN 寻址 `idx = PSN % N`；叶交换机经 send/recv offset 在全局 PSN 与端侧本地 PSN 间转换。 |
 | `BTH.AckReq` | 1b | RoCE 请求 ACK 标志，沿用标准语义。 |
+
+ACK 与 NAK 共用确认操作码，须结合 AETH 综合征区分。下文的序列错误 NAK 携带下一期望 PSN，不代表已经接收该序号的数据。
 
 通信组在查询表内被赋予一个全局组标识（控制平面注入），用于压缩后续各表表项。该标识与控制/交换机两规范中的 GID 对应。
 
@@ -426,7 +428,7 @@ FP8 格式：E4M3FN 的指数偏置为 7，`0x7F` / `0xFF` 为 NaN，不表示�
 | `Tail Bytes` | 16b | 最后一个数据分组的有效字节数（接收侧截取填充用，见 [3.1 节](#31-报文格式)）；整分组时 = MTU。 |
 | （预留） | — | 载荷区其余部分预留，供后续扩展。 |
 
-交换机据 `(Destination Rank, Primitive, Operator)` 即可确定本次操作与出端口，并依据控制分组的 `PSN` 与 `Data Length` 推算后续数据分组的合法 PSN 范围 `[ctrl.PSN + 1, ctrl.PSN + Data Length]`——范围之外的数据分组 **MUST** 丢弃。控制分组路由与 AllReduce 相同（沿树向根聚合再广播），其作用是排空上一原语的残留重传分组并对齐各节点序列号。若控制分组丢失，交换机 **MUST** 拒绝处理后续数据分组直至其重传到达；协议安全性由上述合法 PSN 范围保证。
+交换机结合 `(Destination Rank, Primitive, Operator)`、入端点和预装规则确定本次操作与出端口。Broadcast 的 `0xFFFF` 不标识源 rank，转发需结合入向路径与调用上下文。交换机依据控制分组的 `PSN` 与 `Data Length` 推算后续数据分组的合法 PSN 范围 `[ctrl.PSN + 1, ctrl.PSN + Data Length]`（在展开的逻辑序号空间内计算，见 [6.6 节](#66-算法规范性伪代码)）——范围之外的数据分组 **MUST** 丢弃。控制分组路由与 AllReduce 相同（沿树向根聚合再广播），其作用是排空上一原语的残留重传分组并对齐各节点序列号。若控制分组丢失，交换机 **MUST** 拒绝处理后续数据分组直至其重传到达；协议安全性由上述合法 PSN 范围保证。
 
 ### 3.2 交换机查询表
 
@@ -439,7 +441,7 @@ FP8 格式：E4M3FN 的指数偏置为 7，`0x7F` / `0xFF` 为 NaN，不表示�
 | 字段 | 语义 |
 | --- | --- |
 | 头部匹配字段 | 报文头部的匹配条件：`(SIP, DIP, Dest-QP)` 三元组（标识入端点所在流）与 `BTH.OpCode`（区分控制/数据/ACK）。 |
-| 调用 | 当前操作上下文 `(Primitive, Operator)`，由先行控制分组设定（[3.1 节](#31-报文格式)）。 |
+| 调用 | 当前操作上下文 `(Primitive, Operator)`，由先行控制分组设定。Reduce 还须依据目的 rank 选择相应的路由，Broadcast 按入向路径确定复制集合（[3.1 节](#31-报文格式)）。 |
 | 类别（class） | 该流的处理类别，驱动模块流水线走向。取值全集：`CTRL`、`UP_DATA`、`DOWN_DATA`、`DATA`、`ACK`、`NAK`；各模式使用其子集。 |
 | 状态 | 该报文关联的本地上下文与入端点 `(ctx, ep)`，据此检索传输/计算状态（[2.4 节](#24-数据平面多态模式)）。 |
 | 扇入（fanin） | 聚合完成判定阈值；非聚合类流为空。 |
@@ -549,7 +551,7 @@ flowchart TB
 1. 切分与流控：CommLib 将张量切分为消息并施加应用层窗口流控，防止交换机缓冲溢出；
 2. 标准传输：商用网卡将消息封装为 RoCE 报文发往 IncEngine；
 3. 交换机处理：IncEngine 执行聚合、复制或转发；经先行控制分组识别本次集合通信设置，用预配置规则沿聚合树路由报文；
-4. 可靠接收：接收侧网卡重组报文并经工作完成事件（WC）通知 CommLib；RoCE ACK/NAK 报文由反向路径上的 IncEngine 处理以管理状态释放（见第 5–[7 节](#7-交换机连接增强模式mode-iii)）；
+4. 可靠接收：接收侧网卡重组报文并经工作完成事件（WC）通知 CommLib；RoCE ACK/NAK 报文由反向路径上的 IncEngine 处理以管理状态释放（见第 [5](#5-交换机连接终结模式mode-i)–[7](#7-交换机连接增强模式mode-iii) 节）；
 5. 完成：CommLib 组装结果并将控制权返回应用。
 
 ### 4.4 协议栈与网卡行为
@@ -683,23 +685,23 @@ flowchart TB
 
 ### 5.2 数据结构（RDMA 缓冲管理）
 
-设本节点扇入度为 `FAN-IN`（子连接数），消息聚合槽数为 `N_m`（以消息为单位）；最好设置消息槽数等于单跳时延带宽积（`N_m=2BL`），若小于 `2BL` 则无法接受超量的数据，若大于 `2BL` 则浪费存储空间。
+设本节点扇入度为 `FAN-IN`（子连接数），`N_m` 为消息槽数。单跳往返的带宽时延积为 `2BL` 字节。按每条消息 `M × U` 字节计，覆盖这一在途数据量需至少 `ceil(2BL / (M × U))` 个消息槽。
 
 | 数据结构 | 关联 | 组成与用途 |
 | --- | --- | --- |
 | 连接上下文 | 每端点 | 一条 RC 连接的 QP 状态（ePSN、未确认报文队列、重传定时器等），由交换机 RoCE 栈维护，语义同标准 RoCE，本规范不重复定义。 |
-| `recvPayload[FAN-IN][N_m]` | 每入端点 | 接收缓冲池：预注册并预投递 `N_m×跳数` 个消息大小（`M×U` 字节）的 Recv WR；消息重组由传输层完成，应用层以 Recv 完成事件取得整条消息；消息被消费（聚合）后缓冲立即重新投递。 |
+| `recvPayload[FAN-IN][N_m]` | 每入端点 | 接收缓冲池：按本跳接收窗口预注册并预投递消息大小（`M×U` 字节）的 Recv WR；消息重组由传输层完成，应用层以 Recv 完成事件取得整条消息；仅在缓冲不再被引用时重新投递。 |
 | `aggPayload[N_m]`、`aggDegree[N_m]` | 每上下文 | 消息聚合器：`N_m` 个消息粒度聚合槽（每槽 `M×U` 字节），槽下标 k = 消息序号 mod `N_m`；伴随 `aggDegree[N_m]` 扇入计数。 |
 | `bcastPayload[N_m]`、`bcastDegree[N_m]` | 每上下文 | 广播缓冲：暂存自父方向收到（或本节点为根时聚合完成）的完整结果消息，直至全部子连接确认；伴随 `bcastDegree[N_m]` 记录完成广播的子节点数。 |
 
-缓冲回收规则：`aggPayload[k]` 和 `recvPayload[*][k]` 在向父发送的该消息完成后收到 Send Verb WC（work completion）后清零复用；`bcastPayload[k]` 在全部子连接发送完成收到Send Verb WC后回收。约束 `N_m ≥ 2BL`（消息粒度，理由同 [9.1 节](#91-正确性)）。端侧窗口长度建议略大于单跳时延带宽积，即 `W ≥ 2BL + ε`。
+缓冲回收规则。向父节点发送完成且不再引用消息后，回收 `aggPayload[k]` 与对应接收槽，并重置 `aggDegree[k]`。根节点在结果安全转入广播缓冲后释放聚合槽。全部相关子连接发送完成后回收 `bcastPayload[k]`，并重置 `bcastDegree[k]`。窗口内每条未完成消息须有独占槽，预投递数量不得超过可用接收缓冲。
 
 ### 5.3 AllReduce 原语调用过程（消息粒度）
 
-1. 建连：组初始化时按聚合树建立真实 RC 连接（每条边一条，[4.2 节](#42-通信组初始化与销毁)）；交换机为每入端点预投递 `W` 个 Recv WR；每个交换机节点维护一个长度为 `N_m` 的消息滑动窗口，表示目前能接受的消息（和报文）范围。
+1. 建连：组初始化时按聚合树建立真实 RC 连接（每条边一条，[4.2 节](#42-通信组初始化与销毁)）；交换机为每入端点按本跳接收窗口预投递 Recv WR；每个交换机节点维护一个长度为 `N_m` 的消息滑动窗口，表示目前能接受的消息（和报文）范围。
 2. 接收：CommLib 以配对 Send-Recv 发送消息（[4.4 节](#44-协议栈与网卡行为)）。子节点方向的报文抵达后，如果在滑动窗口范围内，则由本节点 RoCE 传输层完成校验、保序、去重并回 ACK/NAK——应用层经 Recv 完成事件取得的消息保证完整且唯一；如果不在滑动窗口范围内，则丢弃报文。
-3. 聚合：如果一个消息完整收齐，IncEngine得到RoCE的WC通知；对消息序号 `s` 取 `k = s mod N_m`，执行 `aggPayload[k] ⊕=recvPayload[ep][k]`、`aggDegree[k] += 1`。
-4. 上送：`aggDegree[k] == FAN-IN` 时，把消息向父节点发送，发送结束时（由Send Verb WC识别），清空 `recvPayload[*][k]`、`aggPayload[k]`、`aggDegree[k]`；更新第 1 步中描述的消息窗口，根节点转第 5 步。
+3. 聚合：收到完整消息的 WC 后，对消息序号 `s` 取 `k = s mod N_m`。按入端点去重，每个端点只计一次。首个有效值初始化聚合槽，其余按算子规约。可复现规约在收齐后按固定顺序计算。
+4. 上送：`aggDegree[k] == FAN-IN` 时，非根节点把结果向父节点发送，发送完成并解除引用后回收对应接收槽和聚合槽。根节点直接转第 5 步。按可用槽调整接收窗口。
 5. 广播：根节点将完整结果消息写入 `bcastPayload[k]`，向每个子节点发送；中间节点自父方向收到结果消息后同样写入 `bcastPayload[k]`，向每个子节点发送，逐级下行直至主机；发送结束且收到WC消息时，清空 `bcastPayload[k]` 和 `bcastDegree[k]`。
 6. 可靠性：丢包、乱序、重复全部由各跳连接独立的 RoCE 机制（GBN 或 SR 均可）处理；超时重传为保底（[9.1 节](#91-正确性)）。每步幂等性由消息唯一性（传输层去重）保证。
 
@@ -714,7 +716,7 @@ flowchart TB
 
 ### 5.5 参数设置
 
-Mode-I 逐跳流控（每连接独立窗口），缓冲须覆盖单跳带宽时延积（BDP，`2BL`）。度为 `D` 的聚合需要 `D-1` 个（即 `FAN-IN`）接收缓冲、1 个聚合缓冲、1 个广播缓冲，合计约 `(D+1)×2BL`。Mode-I 天然支持可复现规约（消息缓存齐后可按固定顺序相加）。窗口建议设置为跳数×逐跳空间 `W=(2H-2)×(D+1)×2BL`；可以设置窗口大于此值，并让拥塞控制算法约束实际流量到该边界。
+Mode-I 逐跳流控，每条连接独立设置窗口。对有 `D−1` 个子端点的非根节点，按每个子端点一组接收缓冲、一组聚合缓冲和一组广播缓冲计，载荷空间约为 `(D+1) × N_m × M × U` 字节。按单跳 BDP 估算并忽略向上取整时约为 `(D+1) × 2BL` 字节。端侧窗口按消息数配置，还要受接收资源、可用槽数和拥塞控制约束。可复现规约按固定顺序合并完整消息。
 
 [返回目录](#目录)
 
@@ -797,8 +799,8 @@ flowchart TB
 每通信组维护 `payload` 缓冲（MTU 数组）与 `degree` 缓冲（计数器数组），长度均为 `N`；每入端点维护报文抵达位图 `arrived[N]`。聚合槽寻址采用全局 PSN 取模，无需 SwitchML 式显式 Key 字段——regular collective 满足“元素 index ↔ PSN ↔ 内存地址”三者对齐：
 
 ```text
-idx  = pkt.PSN % N          // 聚合槽 / 抵达位图 / 聚合度下标
-idx2 = (pkt.PSN + M*W) % N  // 待回收槽（RecycleBuffer）
+idx = p % N            // p 为展开后的逻辑 PSN
+P   = M * W            // 每端点最大在途数据报文数
 ```
 
 流分类（[3.2 节](#32-交换机查询表)结构在 Mode-II 下的取值）：分类依据 (`BTH.OpCode`, 入端口是否主端口, 当前操作上下文 Primitive&Operator)：
@@ -842,7 +844,7 @@ idx2 = (pkt.PSN + M*W) % N  // 待回收槽（RecycleBuffer）
 
 ### 6.3 AllReduce 工作流程
 
-以一台叶交换机（子端点 ep2、ep4 接主机 ep1、ep3，父端点 ep5 接上级 ep6，即 [6.2 节](#62-状态与查询表)示例拓扑）为视角，AllReduce 分四个阶段（多节点全局视图，参照 EPIC 论文图 7；单节点内部的逐模块处理流程见[图 7](#图-7-mode-ii-单节点模块流水线lookuptable-按报文类别分派到三条通路) 与 [6.6 节](#66-算法规范性伪代码)算法，对应 EPIC 附录算法 1）：
+以一台叶交换机（子端点 ep2、ep4 接主机 ep1、ep3，父端点 ep5 接上级 ep6，即 [6.2 节](#62-状态与查询表)示例拓扑）为视角，AllReduce 分四个阶段（多节点全局视图，参照 EPIC 论文图 7；单节点内部的逐模块处理流程见[图 7](#图-7-mode-ii-单节点模块流水线lookuptable-按报文类别分派到三条通路) 与 [6.6 节](#66-算法规范性伪代码)算法）：
 
 #### 图 8 Mode-II AllReduce 四阶段（a、b 为数据面聚合与广播，c、d 为 ACK 反射闭环）
 
@@ -917,14 +919,14 @@ sequenceDiagram
 3. 根节点将结果报文下行；各交换机识别下行报文，经 `ReplicateData`/`TranslateHeader`/`Forward` 复制转发至全部子节点；
 4. 结果报文抵达 RoCE NIC 触发 ACK；该 ACK 由首跳交换机反射回 NIC（改写头部）以致谢上行数据报文。RoCE ACK 为累积确认，即使 ACK 合并亦保证正确。丢包产生的 NAK 与 ACK 同样处理：反射回发送方以触发标准 RoCE 重传。重传情形下，工作流程的每一步均幂等（重复执行不影响结果）。
 
-`RecycleBuffer`（缓冲循环回收）：`payload/degree` 长度设为窗口的两倍（`2MW` 个 MTU）。为以最小交换机 SRAM 支持流式处理，`payload` 循环使用：聚合完成（`degree[idx]==FAN-IN`）时，清空 `(psn + MW) % (2MW)` 处的槽供后续报文使用；该操作安全，因为该槽已在所有发送者的窗口之外。
+`RecycleBuffer` 按连续完成进度回收。设 `q` 是从本次起点起首个尚未完成聚合的逻辑 PSN。保留最近 `P` 个连续完成结果，只有 `p < q - P` 的槽才可释放，且同时清除所有入端点的抵达记录、聚合度、载荷和槽标签。满扇入的乱序报文不能越过未完成的缺口触发回收。
 
 空聚合：用于 Barrier（空载荷 AllReduce，`Operator=BARRIER`）与控制分组，仅更新抵达状态与聚合度、不写 `payload`；抵达满足扇入后转发。
 
 ### 6.4 Reduce / Broadcast 工作流程
 
 1. Reduce：控制与数据报文处理同 AllReduce；接收者 RoCE NIC 回复 ACK，沿树广播至各发送者；NAK 同理；
-2. Broadcast：控制与数据报文沿聚合树发往接收者，各节点复制。接收者向发送者回复 ACK，由树节点随路聚合：ACK 为累积确认，中间节点为每端点维护 `ackPsn` 记录累积进度，并维护 nodeAckPsn = min(各子节点 ackPsn)；仅当 ACK 推进 `nodeAckPsn` 时才向上游转发，有效防止 ACK 放大。丢包引起的 NAK 不聚合，直接转发至发送者触发重传。
+2. Broadcast：数据从源端沿树复制。每个节点分别记录各接收分支已连续确认的最高 PSN，向源端报告这些进度的最小值。累计 ACK 丢失时，对重传引起的相同 ACK 允许重发。序列错误 NAK 请求首个缺失 PSN，只隐含确认此前报文。上送重传请求不得越过任一分支的缺口，见 [6.6 节](#66-算法规范性伪代码)。
 
 ### 6.5 组 PSN 同步
 
@@ -935,83 +937,144 @@ sequenceDiagram
 
 ### 6.6 算法（规范性伪代码）
 
-```c
-struct Pipe {               /* 未用到第 7 节Pipe管道抽象，仅统一名字 */
-    mtu_t  payload[N];      /* 聚合缓冲，SRAM */
-    int    degree[N];       /* 扇入计数，SRAM */
-};
-struct EndPoint {
-    endpoint_ref_t remote;  /* 对端端点连接信息（IP、QP、出端口） */
-    ip_t ip;  qp_t qp;  port_t port;
-    bit_t  arrived[N];      /* 报文抵达位图 */
-};
-struct Context {
-    int N;  int W;
-    struct EndPoint eps[];
-    struct Pipe pipe;
-    enum collective;  int root;
-    psn_t firstPsn;  psn_t lastPsn;
-};
+以下用 Python 表示状态转移，供第 6、7 节共同使用。每个调用、方向和聚合点分别维护状态。只处理通过会话、端点、报文完整性及调用范围校验的报文。表项给出入端点集合、出端点集合和算子。返回的结果由复制、头部改写和转发模块送往各出端点。空列表表示不转发。
 
-while (receive_packet(&pkt)) {
-    (ctx, ep, class, fanin, outs) = LookupTable(pkt);
-    pkt.idx  = pkt.psn % ctx->N;
-    pkt.idx2 = (pkt.psn + ctx->W * ctx->M) % ctx->N;
-    if (class == UP_DATA) {
-        isDup = CheckDuplicate(pkt, ep);              /* arrived[idx] 测试并置位 */
-        if (!isDup) {
-            AggregateData(&ctx->pipe, pkt);
-        }
-        if (ctx->pipe.degree[pkt.idx] < fanin) {
-            continue;                                 /* 未满扇入：丢弃，等待其余分支 */
-        }
-        pkt.payload = ctx->pipe.payload[pkt.idx];     /* 形成结果报文 */
-        RecycleBuffer(&ctx->pipe, pkt.idx2, pkt.idx2 + 1);   /* 回收窗口外槽位 */
-    }
-    for ((pkt1, out) in ReplicateData(pkt, outs)) {   /* 按出端点集合克隆 */
-        TranslateHeader(&pkt1, out);
-        Forward(pkt1, out->port);
-    }
-}
+**序号与槽位。** 线上 PSN 为 24 位。先按连接换算偏移，再相对当前窗口的参考点展开为单调的逻辑序号 `p`。发送时按目的连接反向换算并取低 24 位。比较和取模使用展开后的序号。接收窗口和未确认序号跨度均须小于半个序号空间。恰差半圈或不能区分报文所属代际时拒绝处理。跨回绕须限制旧报文存活期或隔离连接代际，不能只靠低 24 位区分相隔一整圈的报文。
 
-bool CheckDuplicate(pkt, ep) {
-    bool v = ep->arrived[pkt.idx];
-    ep->arrived[pkt.idx] = 1;
-    return v;
-}
+```python
+def ExtendPSN(wire, ref):
+    mod = 1 << 24
+    d = (wire - ref) % mod
+    if d == mod // 2:
+        return None
+    return ref + (d if d < mod // 2 else d - mod)
 
-void AggregateData(pipe, pkt) {
-    pipe->payload[pkt.idx] += pkt.payload;            /* 按 Operator 规约 */
-    pipe->degree[pkt.idx]  += 1;
-}
+class Slot:
+    def __init__(self):
+        self.tag = None
+        self.arrived = set()
+        self.degree = 0
+        self.payload = None
+        self.parts = {}
 
-void RecycleBuffer(pipe, start, end) {
-    for (int i = start; i < end; i++) {
-        pipe->payload[i] = 0;
-        pipe->degree[i]  = 0;
-    }
-}
+def RecycleBuffer(pipe, begin, end):
+    # 半开区间，调用方已确认所有相关端点均可释放
+    assert 0 <= end - begin <= pipe.N
+    for p in range(begin, end):
+        i = p % pipe.N
+        assert pipe.slots[i].tag == p
+        pipe.slots[i] = Slot()
+
+def AggregateData(pipe, p, ep, x):
+    s = pipe.slots[p % pipe.N]
+    assert ep in pipe.inputs and s.tag in (None, p)
+    if ep in s.arrived:                 # 同一入端点、同一 PSN 只贡献一次
+        return False
+    s.tag = p
+    s.arrived.add(ep)
+    s.degree += 1
+    if pipe.op != "BARRIER":
+        if pipe.fixed:
+            s.parts[ep] = x
+            if s.degree == pipe.fanin:
+                it = iter(pipe.inputs)
+                s.payload = s.parts[next(it)]
+                for e in it:
+                    s.payload = pipe.combine(s.payload, s.parts[e])
+        elif s.degree == 1:
+            s.payload = x              # 首份有效数据初始化，不能把 0 当成 MAX/MIN 的单位元
+        else:
+            s.payload = pipe.combine(s.payload, x)
+    return True
+
+class Pipe:
+    def __init__(self, first, end, N, inputs, op, fixed=False):
+        self.inputs = tuple(inputs)
+        self.fanin = len(self.inputs)
+        assert 0 < self.fanin == len(set(self.inputs))
+        assert 0 < N < (1 << 23) and first <= end
+        self.first, self.end, self.N = first, end, N
+        self.slots = [Slot() for _ in range(N)]
+        self.op, self.fixed = op, fixed
+        self.combine = {"SUM": lambda a, b: a + b,
+                        "MAX": max, "MIN": min, "BARRIER": None}[op]
 ```
+
+上例以单个数值元素表示载荷。实际规约按约定的数据类型逐元素执行。可复现规约按预定的入端点顺序归并。空聚合只计数。单入端点的复制通路直接使用原值。集合与字典表示逻辑状态，可由每入端点的位图及按需分配的缓冲实现。对同一槽的查重、更新和完成判定须原子执行，转发结果在回收前取副本。
+
+**Mode-II 上行。** `first` 是本次首个数据 PSN，`end` 是末个数据 PSN 加一。控制分组按 [3.1 节](#31-报文格式)单独处理。`P = M × W` 为报文窗口上界。各发送方从最早未累计确认的数据到最新已发送数据的跨度不得超过 `P`。只有连续完成的前缀推进后，才能回收不再需要重传的槽。已完成槽的重复报文可重发结果，不改变规约值或回收进度。
+
+```python
+class ModeII(Pipe):
+    def __init__(self, first, end, N, inputs, op, M, W, fixed=False):
+        super().__init__(first, end, N, inputs, op, fixed)
+        self.P = M * W
+        assert M > 0 and W > 0 and N >= 2 * self.P
+        self.floor = self.nextIncomplete = first
+
+    def up(self, ep, p, x):
+        if ep not in self.inputs or not self.floor <= p < min(self.end, self.floor + self.N):
+            return []
+        s = self.slots[p % self.N]
+        fresh = AggregateData(self, p, ep, x)
+        if s.degree < self.fanin:
+            return []
+        out = [(p, s.payload)]
+        if fresh:
+            while self.nextIncomplete < min(self.end, self.floor + self.N):
+                q = self.nextIncomplete
+                a = self.slots[q % self.N]
+                if a.tag != q or a.degree != self.fanin:
+                    break
+                self.nextIncomplete += 1
+            low = max(self.first, self.nextIncomplete - self.P)
+            RecycleBuffer(self, self.floor, low)
+            self.floor = low
+        return out
+```
+
+下行结果按出端点集合复制，不重复规约。AllReduce 的确认沿原连接反射，Reduce 的确认沿树分发。Broadcast 的数据只复制，确认按 [6.4 节](#64-reduce--broadcast-工作流程)汇总。以下 `acked` 初值为各子端点的 `first - 1`，`sent` 为各子端点已连续发送的最高 PSN。序列错误 NAK 中的 `p` 指首个期望报文，只隐含确认到 `p - 1`。
+
+```python
+def BroadcastFeedback(acked, sent, ep, kind, p):
+    if ep not in acked or kind not in ("ACK", "SEQ_NAK"):
+        return []
+    if p > sent[ep]:
+        return []
+    if kind == "SEQ_NAK":
+        if p <= acked[ep]:
+            return []
+        acked[ep] = p - 1
+        return [("SEQ_NAK", min(acked.values()) + 1)]
+    if p < acked[ep]:
+        return []
+    acked[ep] = p
+    return [("ACK", min(acked.values()))]
+```
+
+确认反馈只对有已发送数据的当前调用生效。允许重发相同的累计 ACK，以便上次 ACK 丢失时恢复。其他 NAK 类型按传输层错误类别处理，不进入序列错误分支。
 
 ### 6.7 可靠机制兼容性
 
-**Mode-II 与 RoCE 两类可靠机制均兼容**：
+**Mode-II 的重传处理**
 
 1. Go-Back-N（GBN）：超时与 NAK 触发发送方自首个缺失 PSN 起重传；ETH+ 处理重传保持幂等。可选优化：交换机端点状态维护 `epsn`（预期 PSN），立即丢弃乱序报文——与接收方逻辑一致（接收方本会对乱序报文回 NAK），并减少交换机缓冲访问开销；
-2. 选择性重传（SR）：SACK 描述乱序报文区间；ETH+ 交换机与接收缓冲可处理乱序到达。复杂性在 Broadcast 的 ACK 聚合：合并 SACK 区间需计算多区间交集。鉴于数据中心低丢包率及有效的拥塞/流量控制，此类边角情形罕见。若交换机不支持 SACK 区间合并，实现 **MAY** 在 ACK 聚合时舍弃区间字段、仅保留累积确认号——发送方视角即回退为 GBN 行为：正确性不受影响（累积确认语义保持），代价是乱序场景多重传若干报文。
+2. 选择性重传（SR）：若端点和交换机均支持选择确认，Broadcast 只能报告全部接收分支均已确认的区间。不能合并区间时，仅在双方支持回退到累积确认的条件下省略选择确认信息。
 
 ### 6.8 参数设置
 
-设链路带宽 `B`、每跳时延 `L`、聚合树深度 `D`（此处指树的层数）、协议栈窗口长度 `W`、交换机各数组长度 `N`，须满足：
+设 `B` 以字节/秒计，`L` 以秒计。全组按相同的消息切分上界 `M` 和有效载荷长度 `U` 计算。消息窗口为 `W`，报文窗口为 `P`，数组长度为 `N`。令 `T_ack` 为发送到收到允许窗口前移的反馈所需的时间。以两叶间最长 2(H−1) 跳、反馈原路返回且忽略处理和排队时延为例，T_ack 约为 4(H−1)L。若返回的规约结果直接构成确认，按实际闭环时延计算，不再重复计入回程。满速目标为
 
 ```math
-\begin{aligned} W &= 2 \times D \times L \times B \\
-N &\geq 2 \times W \end{aligned}
+\begin{aligned}
+W_{\rm target} &= \left\lceil \frac{B T_{\rm ack}}{MU} \right\rceil \\
+P &= MW, \qquad N \geq 2P
+\end{aligned}
 ```
 
-窗口覆盖端到端路径的 BDP。数组长度约束用来防止在途 PSN 寻址冲突，见 [9.1 节](#91-正确性)。
+`W_target` 是满速估算值。实际 `W` 取正整数，并服从缓冲与拥塞约束。无论是否达到目标速率，每个窗口均须满足 `N ≥ 2MW`。分组数不足 `M` 的短消息仍按上界预留。控制报文另行计数，不占用数据槽。
 
-空间开销：端到端流控须缓冲全路径 BDP，总量 `4(H-1)BL`；若支持可复现规约，需为数据报文单独设缓冲，增至 `4(H-1)(D+1)BL`。
+[9.4 节](#94-空间开销)按各段带宽时延积比较载荷量级。实际单个聚合数组至少按 `N × U` 字节分配，每端点位图、计数、槽标签和可复现规约所需的独立输入缓冲另计。
 
 [返回目录](#目录)
 
@@ -1083,7 +1146,7 @@ flowchart TB
 </details>
 
 - **(1)** ReceiveAck：出端点收到 ACK，更新 lastAcked，进而触发 RecycleBuffer 推进 psnStart（[7.2 节](#72-管道pipe抽象)）
-- **(2)** SendAck：DATA 通过就绪检查后向上游入端点逐跳回 ACK，越界则回 NAK（[7.2 节](#72-管道pipe抽象)）
+- **(2)** SendAck：接收端点逐跳确认连续收到的前缀，检测到缺口时可请求从期望 PSN 重传，见 [7.8 节](#78-算法规范性伪代码)。
 - **(3)** Retransmission：resend 计时器超时后自 lastAcked+1 起重发（[7.4 节](#74-allreduce-工作流程)第 5 条）
 
 实线为报文实际流经的通路，虚线为触发关系；(1)(2)(3) 为 Mode-III 相对 Mode-II 新增的模块
@@ -1140,12 +1203,12 @@ ACK  │  epsn ...... (1) │  │            │  │  maxPsnSent      │
 - **(1)** 就绪检查（接收判定）：`pkt.psn` ∈ \[psnStart, psnStart+N) 时才接收
 - **(2)** 滑动回收（窗口推进）：psnStart = min{ `o.lastAcked` | o ∈ outgoing } + 1
 
-- 入端点收到数据报文时，交换机检查缓冲就绪、传输状态与聚合状态：若 PSN 超出合法区间，丢弃报文并回 NAK；否则回 ACK 并继续。若报文在区间内且为首次到达，则执行聚合；否则（重传）丢弃。若该 PSN 聚合度已满，则经 `ReplicateData`/`TranslateHeader` 向下游端点发送。
-- 出端点收到 ACK 时，端点更新 `lastAcked`（其观测到的最大 ACK PSN）；管道据此动态更新 psnStart = min{所有出端点的 lastAcked} + 1，推进滑动窗口并释放缓冲。
+- 入端点接收合法区间内的数据，在本跳保存成功后只确认连续前缀。有缺口时可发送序列错误 NAK。已收到的重传报文不得再次规约，已回收的旧副本可重发累计 ACK。超过窗口上界的报文不写入缓冲。结果满扇入后按出端点集合发送。
+- 出端点只接受与当前连接和调用匹配、且不超过本端连续发送上界的反馈。管道按全部出端点的最小累计确认号滑动。收到序列错误 NAK 时不得把所请求的 PSN 当作已确认报文。
 
 ### 7.3 状态与查询表
 
-每端点状态：配置 `(remote, ip, qp, port)`——其中 `remote` 为对端端点引用，即同一条边另一端端点的连接信息（对端 IP、对端 QP），与本端 `port`（送达对端的交换机出端口）共同用于构造发往对端的报文头部（数据、ACK/NAK 与重传报文均经此寻址）；接收状态 `arrived[N]`、`epsn`、所属 `fromPipe`；发送状态 `resend` 计时器、`lastAcked`、`maxPsnSent`、所属 `toPipe`。
+每端点状态：配置 `(remote, ip, qp, port)`——其中 `remote` 为对端端点引用，即同一条边另一端端点的连接信息（对端 IP、对端 QP），与本端 `port`（送达对端的交换机出端口）共同用于构造发往对端的报文头部（数据、ACK/NAK 与重传报文均经此寻址）；接收状态 `arrived[N]`、`epsn`、数据进入的 `toPipe`；发送状态 `resend` 计时器、`lastAcked`、`maxPsnSent`、本端发送数据所来自的 `fromPipe`。
 
 以[图 2](#图-2-聚合树边端点ep1ep12与数据流向示例) 之交换机 S1 为例，Mode-III 查询表（与 Mode-II 的差异为：数据不分上下行统一为 DATA 类，由管道方向表达；ACK 不再反射而由本节点消费）：
 
@@ -1179,7 +1242,7 @@ ACK  │  epsn ...... (1) │  │            │  │  maxPsnSent      │
 2. 上行数据报文由聚合管道处理：多个入端点、一个出端点；
 3. 下行报文由广播管道对称处理：一个入端点、多个出端点；
 4. 根节点只有一个管道，连接上行数据报文和下行结果报文：多个入端点、多个出端点——聚合满扇入后直接转为向全部出端点（子方向）广播，无单独的上/下行管道切换；
-5. RoCE NIC 观测到丢包时发送 NAK，交换机自 `lastAcked+1` 起重传。交换机自身观测到丢包（如乱序）时是否主动发送 NAK 为可选——两种选择均正确，但出于性能考虑 **SHOULD** 主动发送 NAK。
+5. 出端点收到有效序列错误 NAK 时，从请求的 PSN 开始重传。交换机收到乱序报文时 **SHOULD** 主动请求缺失报文。未启用主动 NAK 时仍须通过超时恢复。
 
 ### 7.5 Reduce / Broadcast 工作流程
 
@@ -1187,7 +1250,7 @@ ACK  │  epsn ...... (1) │  │            │  │  maxPsnSent      │
 
 ### 7.6 组 PSN 同步
 
-聚合树的边允许双向传输；单向操作（Reduce/Broadcast）使同一边上反向流的序列号失同步。Mode-III 的解决方式：当某方向流的 ACK 到达端点时，系统 **MUST** 同时将该端点上反向流的 PSN 进度（即 `ePsn`）更新至组进度。
+聚合树的边允许双向传输。对于 Reduce / Broadcast 等单向操作，只有在有效确认推进后，才将该操作未使用的反向流的逻辑序号进度同步到已确认的组进度。系统 **MUST NOT** 因重复 ACK、NAK 所请求的报文或另一方向的进度跳过尚未接收的有效数据。组内序号与网卡本地 PSN 的换算见 [3.1 节](#31-报文格式)。
 
 ### 7.7 拥塞控制的速率同步
 
@@ -1195,99 +1258,94 @@ Mode-III 中各 rank 窗口独立推进。若各 rank 经历不同拥塞状况�
 
 ### 7.8 算法（规范性伪代码）
 
-```c
-struct Pipe {
-    mtu_t  payload[N];      /* 聚合缓冲，SRAM */
-    int    degree[N];       /* 扇入计数，SRAM */
-    struct EndPoint *fromEps[];   /* 入端点集合（数量 = FAN-IN） */
-    struct EndPoint *toEps[];     /* 出端点集合 */
-    psn_t  psnStart;              /* 合法 PSN 区间 [psnStart, psnStart+N) */
-};
-struct EndPoint {
-    endpoint_ref_t remote;  /* 对端端点连接信息（IP、QP，见 7.3 节） */
-    ip_t ip;  qp_t qp;  port_t port;
-    /* 接收状态 */
-    bit_t  arrived[N];  psn_t epsn;  struct Pipe *fromPipe;
-    /* 发送状态 */
-    timer_t resend;  psn_t lastAcked;  psn_t maxPsnSent;  struct Pipe *toPipe;
-};
+沿用 [6.6 节](#66-算法规范性伪代码)的 `Pipe`、序号展开、查重、聚合和回收操作。下面给出一条管道采用累积确认和回退重传时的状态转移。每个入端点的 `epsn` 指向第一个未连续收到的报文。每个出端点的 `lastAcked` 只记录已确认的连续前缀。变量 `nextSend` 指向尚未首次发送的最小序号。例中只有连续就绪的结果才按序发出，`send` 事件表示已交付对应出端点的发送队列。
 
-while (receive_packet(&pkt)) {
-    (ctx, ep, class, fanin, outs) = LookupTable(pkt);
-    pkt.idx = pkt.psn % ctx->N;
+```python
+class ModeIII(Pipe):
+    def __init__(self, first, end, N, inputs, outputs, op, fixed=False):
+        super().__init__(first, end, N, inputs, op, fixed)
+        self.outputs = tuple(outputs)
+        assert self.outputs and len(self.outputs) == len(set(self.outputs))
+        self.psnStart = self.nextSend = first
+        self.epsn = dict.fromkeys(self.inputs, first)
+        self.lastAcked = dict.fromkeys(self.outputs, first - 1)
+        self.maxPsnSent = dict.fromkeys(self.outputs, first - 1)
+        self.timer = dict.fromkeys(self.outputs, False)
 
-    if (class == ACK) {                               /* —— ACK 路径 —— */
-        ReceiveAck(pkt, ep);
-        pipe = ep->fromPipe;
-        s0 = pipe->psnStart;
-        pipe->psnStart = min_over(pipe->toEps, lastAcked) + 1;   /* 滑窗推进 */
-        RecycleBuffer(pipe, s0, pipe->psnStart);                 /* 滑窗回收 */
-        continue;
-    }
-                                                      /* —— 数据路径 —— */
-    pipe = ep->toPipe;
-    toSend = { };
-    if (pkt.psn < pipe->psnStart || pkt.psn >= pipe->psnStart + N) {
-        continue;                                     /* 越界丢弃（可选回 NAK，7.4 节） */
-    }
-    isDup = CheckDuplicate(pkt, ep);                  /* 同 6.6 节 */
-    while (ep->arrived[ep->epsn % N] == 1) {
-        ep->epsn++;                                   /* 推进连续接收点 */
-    }
-    toSend.add(SendAck(pkt, ep));                     /* 立即逐跳应答 */
-    if (!isDup) {
-        AggregateData(pipe, pkt);                     /* 同 6.6 节 */
-        if (pipe->degree[pkt.idx] == fanin) {
-            pkt.payload = pipe->payload[pkt.idx];
-            for (out in outs) {
-                pkt1 = TranslateHeader(pkt, out);
-                out->maxPsnSent = max(out->maxPsnSent, pkt1.psn);
-                toSend.add(pkt1, out->port);
-                out->resend.set(TIMEOUT);             /* 逐跳重传计时 */
-            }
-        }
-    }
-    for ((pkt1, port) in toSend) {
-        Forward(pkt1, port);
-    }
-}
+    def data(self, ep, p, x):
+        if ep not in self.epsn or not self.first <= p < self.end:
+            return []
+        limit = min(self.end, self.psnStart + self.N)
+        if p < self.epsn[ep]:                  # 包括已回收的重复报文
+            return [("ACK", ep, self.epsn[ep] - 1)]
+        if p >= limit:
+            return [("SEQ_NAK", ep, self.epsn[ep])]
+        AggregateData(self, p, ep, x)
+        while self.epsn[ep] < limit:
+            q = self.epsn[ep]
+            s = self.slots[q % self.N]
+            if s.tag != q or ep not in s.arrived:
+                break
+            self.epsn[ep] += 1
+        k = self.epsn[ep]
+        events = [("ACK", ep, k - 1) if p < k else ("SEQ_NAK", ep, k)]
+        while self.nextSend < limit:
+            q = self.nextSend
+            s = self.slots[q % self.N]
+            if s.tag != q or s.degree != self.fanin:
+                break
+            for out in self.outputs:
+                events.append(("send", out, q, s.payload))
+                self.maxPsnSent[out] = q
+                if not self.timer[out]:
+                    self.timer[out] = True
+            self.nextSend += 1
+        return events
 
-void ReceiveAck(pkt, ep) {
-    ep->lastAcked = max(ep->lastAcked, pkt.psn);
-    ep->resend.set(ep->maxPsnSent > ep->lastAcked ? TIMEOUT : 0);
-}
+    def feedback(self, out, kind, p):
+        if out not in self.lastAcked or kind not in ("ACK", "SEQ_NAK"):
+            return []
+        if not self.lastAcked[out] < p <= self.maxPsnSent[out]:
+            return []                          # 已确认、陈旧或尚未发送
+        ack = p if kind == "ACK" else p - 1
+        if ack > self.lastAcked[out]:
+            self.lastAcked[out] = ack
+            start = min(self.lastAcked.values()) + 1
+            RecycleBuffer(self, self.psnStart, start)
+            self.psnStart = start
+            self.timer[out] = ack < self.maxPsnSent[out]
+        if kind == "SEQ_NAK":
+            return self.Retransmission(out)
+        return []
 
-packet_t SendAck(pkt, ep) {                /* epsn-1 == pkt.psn 回 ACK，否则回 NAK */
-    return MakePacket(ep->ip, ep->remote.ip, ep->remote.qp, ep->epsn - 1,
-                      (ep->epsn - 1 == pkt.psn) ? ACK : NAK);
-}
-
-void Retransmission(timer, ep, ctx) {      /* 超时触发（出端点） */
-    for (psn_t idx = ep->lastAcked + 1; idx <= ep->maxPsnSent; idx++) {
-        if (ep->fromPipe->degree[idx % ctx->N] != fanin) {
-            continue;                       /* 仅重发已聚合满者 */
-        }
-        Forward(MakePacket(ep->ip, ep->remote.ip, ep->remote.qp, idx,
-                           ep->fromPipe->payload[idx % ctx->N]));
-        timer.set(TIMEOUT);
-    }
-}
+    def Retransmission(self, out):
+        if not self.timer.get(out, False):
+            return []
+        events = []
+        for p in range(self.lastAcked[out] + 1, self.maxPsnSent[out] + 1):
+            s = self.slots[p % self.N]
+            assert s.tag == p and s.degree == self.fanin
+            events.append(("send", out, p, s.payload))
+        return events
 ```
 
-Mode-III 的重传机制选择不受限：GBN 与 SR 在交换机节点上均可正确工作，`Retransmission` 模块按所选机制适配报文发送。
+1. `DATA` 进入入端点的 `toPipe`，反馈进入相应出端点的 `fromPipe`。先检查连接、调用和反馈类型。对序列错误 NAK，重传从所请求的 PSN 开始，不能把该 PSN 记为已确认。其他综合征交由相应的传输层状态机处理。
+2. 收到的载荷已可靠保存在本跳后才可确认。乱序报文可暂存，但不得跨越缺口累计确认。已回收报文的重复副本只触发重发累计 ACK。调用结束时须保留足够的确认状态，直至对端不再依赖该确认或由安全的调用切换替代。
+3. `timer` 表示是否存在未确认报文。首次出现未确认报文时启动计时。新报文和重复 ACK 不得推迟最早未确认报文的超时。确认前移后若仍有在途报文则重置计时，否则停止。超时或有效序列错误 NAK 触发重传后，为仍未确认的报文重新计时。重传使用原 PSN、原操作码、载荷和连接上下文重建报文，不能再次规约。
+4. 各出端点独立确认，仅当所有出端点都已确认时才回收相应槽。按管道串行化状态更新或提供等效的原子性。示例采用 GBN。使用 SR 时须维护选择确认状态，保持连续前缀及回收条件不变。
 
 ### 7.9 参数设置
 
-**逐跳可靠使缓冲仅须覆盖单跳 BDP**：
+逐跳重传按单跳往返带宽时延积估算。沿用 [6.8 节](#68-参数设置)的单位。以消息为单位的满速窗口估算值和报文槽下界分别为
 
 ```math
-\begin{aligned} W &= 2 \times L \times B \\
-N &\geq 2 \times W \end{aligned}
+\begin{aligned}
+W_{\rm target} &= \left\lceil \frac{2BL}{MU}\right\rceil \\
+P &= MW, \qquad N \geq 2P
+\end{aligned}
 ```
 
-窗口只覆盖单跳，与树深无关。
-
-空间开销：聚合与广播合计 `4BL`；若支持可复现规约，增至 `(D+1)×2BL`。
+每条管道独立计算可用槽数，实际 `W` 受接收资源与拥塞控制约束。单个管道的载荷数组按 `N × U` 字节配置，单独分配的其他管道、输入副本与元数据另计。根节点仅计一条合并管道。
 
 [返回目录](#目录)
 
@@ -1305,14 +1363,14 @@ N &\geq 2 \times W \end{aligned}
 
 三种模式在正确性、传输效率、逻辑简单性、空间简单性、丢包容忍五个维度各有优势；实现方可按硬件能力与场景取舍。
 
-五个维度的总体对比见下表（★ 越多越好；逐项论证见 9.1–9.5 各条）：
+五个维度的总体对比见下表（★ 越多越好；逐项论证见 [9.1](#91-正确性)–[9.5](#95-丢包容忍) 节）：
 
 | 属性 | Mode-I | Mode-II | Mode-III |
 | --- | --- | --- | --- |
 | 正确性（Correctness） | ★★★ | ★★★ | ★★★ |
-| 传输效率（Transmission Efficiency） | ★★⯪ | ★★★ | ★★★ |
+| 传输效率（Transmission Efficiency） | ★★½ | ★★★ | ★★★ |
 | 逻辑简单性（Logic Simplicity） | ★☆☆ | ★★★ | ★★☆ |
-| 空间简单性（Space Simplicity） | ★★⯪ | ★☆☆ | ★★★ |
+| 空间简单性（Space Simplicity） | ★★½ | ★☆☆ | ★★★ |
 | 丢包容忍（Loss Tolerance） | ★★★ | ★☆☆ | ★★★ |
 
 9.3“逻辑复杂度”与 9.4“空间开销”为逆向表述——复杂度/开销越低，本表★越多。
@@ -1322,10 +1380,10 @@ N &\geq 2 \times W \end{aligned}
 协议正确性立足两大支柱：与单节点计算的等价性（每个结果依赖的数据元素不缺失、不重复、不错对象）与协议终止性。
 
 - Mode-I：正确性继承自底层 RoCE 传输层——IncEngine 只处理有序、唯一、有效的报文，按 PSN 顺序索引数据元素即可保证聚合准确。
-- Mode-II：端侧重传保证数据完整；`CheckDuplicate` 防止重复计算；寻址冲突由 aggregate-then-forward 机制消解——该机制约束最快与最慢 rank 之间的偏差，保证在途报文 PSN 范围不超过窗口的两倍（`2W`）；将交换机缓冲取为 `2W` 即防止报文碰撞与错误映射。
-- Mode-III：同样依靠逐跳重传与冗余检测；每个计算缓冲维护恰与其容量（`N`）相同的合法 PSN 区间，防止 PSN 差大于 `N` 的报文别名到同一内存位置。
+- Mode-II：每个发送方未累计确认的区间至多覆盖 `P = M × W` 个数据报文。若首个未完成聚合的序号为 `q`，则未贡献该序号的慢端尚未完成本轮，快端也不能越过 `q + P − 1`。所有参与方已发送至 `q−1`，故可释放 `q−P` 以前的结果。保留区间 `[q−P, q+P)` 至多占 `2P` 个槽。该推理要求发端按累计进度限制跨度、各端点的序号及分片对齐，并排除跨代旧报文。
+- Mode-III：同样依靠逐跳重传与冗余检测；每个计算缓冲维护恰与其容量（`N`）相同的合法 PSN 区间，防止 PSN 差大于或等于 `N` 的报文别名到同一内存位置。
 
-所有模式均以超时重传为保底机制，保证协议在丢包及重传条件下最终终止。
+终止性以成员持续运行、重传得到调度、数据和确认在重试预算内最终可达为前提。超时提供恢复机会，不能保证永久断链或无限丢包时成功。超出重试预算或发生不可恢复故障时，按[第 10 节](#10-回退与系统容错)处理。
 
 ### 9.2 传输效率
 
@@ -1396,6 +1454,7 @@ Mode-II/III 相对 Mode-I 减少传输时间 `(2H-3)(M-1)·U/B`。实践中若 `
 按实现模块数与代码行数比较，从简单到复杂依次为：Mode-II &lt; Mode-III &lt; Mode-I。
 
 ### 9.4 空间开销
+下表列出理想带宽时延积下的载荷量级，用于模式比较。实际分配还取决于消息取整、窗口倍数、管道数量和实现开销，须按各模式的槽数逐项计算。
 
 | 模式 | 流控范围 | 基本开销 | 可复现规约开销 |
 | --- | --- | --- | --- |
@@ -1403,7 +1462,7 @@ Mode-II/III 相对 Mode-I 减少传输时间 `(2H-3)(M-1)·U/B`。实践中若 `
 | Mode-II | 端到端 | `4(H-1)BL` | `4(H-1)(D+1)BL` |
 | Mode-III | 逐跳 | `4BL` | `(D+1)×2BL` |
 
-空间开销从小到大：Mode-III = Mode-I &lt; Mode-II。Mode-I 强制可复现；Mode-III 提供非可复现选项，可达到最小空间。
+不同模式的开销随树高、扇入度和可复现要求变化，不能对所有拓扑给出固定排序。Mode-I 按固定顺序规约。Mode-III 采用非可复现规约时可共享聚合缓冲。
 
 ### 9.5 丢包容忍
 
@@ -1447,7 +1506,7 @@ Mode-I/III 丢包容忍优于 Mode-II。实践中若部署无损二层（PFC/CBF
 
 - 空间隔离：不同通信组的槽位/上下文物理隔离（静态划分 SRAM，类 SwitchML/NetReduce 单层方案，ETH+ 扩展到多层 Clos）。同一物理端口在 EDT 模式下一般只服务一个组。
 - 时间隔离：时间复用时按调度错峰（交换机内存按集合通信调用时分复用，见 [6.5 节](#65-组-psn-同步)），或经 FCFS 锁 + all-or-nothing 释放避免半占用（见[《控制平面（集群）》](02-cluster-control.md)）。
-- 数据面校验：以 ICRC/校验和丢弃损坏报文；PSN 区间检测拒绝乱序/越界分组，防跨组数据污染。
+- 数据面校验：检查入向报文的完整性、连接归属、调用范围和窗口。丢弃损坏、跨组或不属于本次调用的报文。窗口内乱序按所选模式处理。生成或改写报文时按出向报文重新计算受影响的校验字段及 ICRC。
 - 租户标识：组由 `tenant_id + job_id` 标识，IncEngine **MUST NOT** 跨组复用未释放的聚合槽（由控制平面保证，数据面以上下文隔离强制）。
 - 数据通道安全沿用 RoCE 既有机制；控制信道安全见[《控制平面（集群）》](02-cluster-control.md)。
 

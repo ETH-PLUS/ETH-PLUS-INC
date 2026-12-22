@@ -118,7 +118,7 @@ flowchart TB
 
 - **(1)** IncManager：集中式控制器，由四个子系统构成（[2.2 节](#22-incmanager-的子系统)）
 - **(a)** CommLib 连接：建组/入组/离组申请，以及端侧配置下发（[3.3.5 节](#335-主机配置)）
-- **(b)** IncAgent 连接：能力上报、LLDP 收发、规则下发、配置读取（3.3.2–[3.3.6 节](#336-节点配置读取)）
+- **(b)** IncAgent 连接：能力上报、LLDP 收发、规则下发、配置读取（[3.3.2](#332-交换机--主机能力上报)–[3.3.6 节](#336-节点配置读取)）
 - **(2)** CommLib：主机侧通信库，持有通信组的端侧状态
 - **(3)** IncAgent：交换机侧代理，维护本机查询表 / 上下文 / 资源块
 - **(4)** RoCEv2 数据通道：见[《概况和数据平面》](01-data-plane.md)；IncAgent 到芯片见[《控制平面（交换机）》](03-switch-control.md)，本册均不涉及
@@ -203,7 +203,7 @@ OpenINC 子系统与用户策略子系统互不订阅对方的消息，一律经
 | OpenINC 子系统 | 连接与会话管理、消息编解码、收发；把收到的协议消息转成总线消息发布，把订阅到的总线消息转成协议消息下发 | 无（仅连接态，也不读写状态） | [第 3 节](#3-openinc-子系统) |
 | 网络管理子系统 | 据 OpenINC 子系统的消息合成拓扑并写入物理状态；受理建组 / 入组 / 离组请求并推进请求状态机；把配置状态变成设备规则并编排下发 | 无（一切状态经状态事件子系统读写） | [第 4 节](#4-网络管理子系统) |
 | 用户策略子系统 | 放置与资源分配算法，可插拔；读物理状态与视图状态，把结果作为一个事务写入配置状态 | 无（纯算法） | [第 5 节](#5-用户策略子系统参考设计) |
-| 状态事件子系统 | 存储全部持久状态（三类状态与事务变更集，派生视图状态），提供事务性读写接口；提供消息总线，供另三个子系统发布与订阅消息 | 全部 | [2.3 节](#23-incmanager-的状态)、7.2–[7.3 节](#73-持久状态存储redis-与-inc_db) |
+| 状态事件子系统 | 存储全部持久状态（三类状态与事务变更集，派生视图状态），提供事务性读写接口；提供消息总线，供另三个子系统发布与订阅消息 | 全部 | [2.3 节](#23-incmanager-的状态)、[7.2](#72-消息发布与订阅)–[7.3 节](#73-持久状态存储redis-与-inc_db) |
 
 子系统交互方式（规范性定义）。本册后文一律以下列两种方式描述子系统间的交互：
 
@@ -221,10 +221,10 @@ OpenINC 子系统与用户策略子系统互不订阅对方的消息，一律经
 | --- | --- | --- | --- |
 | OpenINC → 网络管理 | 消息 | `INIT_NodeJoin/CapReply/LldpRecv`、`CRT_GidReq/GroupJoin/SwitchCfged/HostCfged`、`DSTR_GroupLeave/HostDeled/SwitchDeled`、`EXPT_NodeDiscon/PortStatus/NodeAsync`、`AUDIT_Reply` | [3.3](#33-子系统服务及工作流程)、[4.2.1](#421-网络管理子系统订阅-openinc-子系统的消息)、[7.2.2](#722-消息类型目录) |
 | 网络管理 → OpenINC | 消息 | `INIT_CapReq/LldpSend`、`CRT_GidReply/SwitchCfg/HostCfg/GroupBuilt2`、`DSTR_HostDel/SwitchDel/GroupDeled2`、`AUDIT_Request` | [3.3](#33-子系统服务及工作流程)、[4.2.4](#424-网络管理子系统主动通知)、[7.2.2](#722-消息类型目录) |
-| 网络管理 → 用户策略 | 消息 | `INIT_TopoChanged`、`CRT_GroupJoinN/GroupBuilt1`、`DSTR_GroupN/GroupDeled1`、`EXPT_PhyChange`、`AUDIT_Alert` | 4.2.4、[第 5 节](#5-用户策略子系统参考设计)、7.2.2 |
-| 用户策略 → 网络管理 | 消息 | `CRT_GroupCfg`、`DSTR_GroupDel`（"配置事务已提交，请下发"） | 4.2.3、[第 5 节](#5-用户策略子系统参考设计)、7.2.2 |
+| 网络管理 → 用户策略 | 消息 | `INIT_TopoChanged`、`CRT_GroupJoinN/GroupBuilt1`、`DSTR_GroupN/GroupDeled1`、`EXPT_PhyChange`、`AUDIT_Alert` | [4.2.4](#424-网络管理子系统主动通知)、[第 5 节](#5-用户策略子系统参考设计)、[7.2.2](#722-消息类型目录) |
+| 用户策略 → 网络管理 | 消息 | `CRT_GroupCfg`、`DSTR_GroupDel`（"配置事务已提交，请下发"） | [4.2.3](#423-网络管理子系统订阅用户策略子系统的消息)、[第 5 节](#5-用户策略子系统参考设计)、[7.2.2](#722-消息类型目录) |
 | 网络管理 ↔ 状态事件 | 状态读写 | 写物理状态、配置状态（请求与生命周期字段、oper 回填）；读配置状态与事务变更集 | [4.2.2](#422-网络管理子系统读写状态)、[2.3.5](#235-状态读写接口) |
-| 用户策略 ↔ 状态事件 | 状态读写 | 读物理状态、视图状态、配置状态；写配置状态（一次放置一个事务） | [第 5 节](#5-用户策略子系统参考设计)、2.3.5 |
+| 用户策略 ↔ 状态事件 | 状态读写 | 读物理状态、视图状态、配置状态；写配置状态（一次放置一个事务） | [第 5 节](#5-用户策略子系统参考设计)、[2.3.5](#235-状态读写接口) |
 | OpenINC ↔ 状态事件 | 仅消息 | 不读写任何状态 | [3.2](#32-子系统状态) |
 
 ### 2.3 IncManager 的状态
@@ -256,7 +256,7 @@ IncManager 的全部持久状态由状态事件子系统存储，其他三个子
 | `type` | 枚举 `HOST` / `SWITCH` | 节点类型，决定其可用的能力字段与可下发的消息子集 |
 | `uuid` | uint64 | 节点自报的稳定身份，用于断线重连时核对是否为同一节点 |
 | `ports[]` | 引用 `NodePort` 列表 | 该节点的全部物理端口，随能力上报建立，逐条明细见下表 |
-| `sram_total_bytes` | uint32 | 该交换机可供在网计算使用的 SRAM总量；主机为 0 |
+| `sram_total_bytes` | uint32 | 该交换机可供在网计算使用的 SRAM 总量；主机为 0 |
 | `supported_modes` | 位掩码 | 支持的数据面模式（Mode-I / II / III），建组时取组内交集 |
 | `supported_primitives` | 位掩码 | 支持的集合通信原语 |
 | `supported_data_types` / `supported_reduce_ops` | 位掩码 | 支持的数据类型与规约算子，建组时同样取组内交集 |
@@ -307,7 +307,7 @@ IncManager 的全部持久状态由状态事件子系统存储，其他三个子
 | --- | --- | --- |
 | `req_id` | uint64，主键 | 请求标识 |
 | `gid` | uint64，可空 | 关联的通信组；`CREATE` 请求在分配 GID 前为空 |
-| `type` | 枚举 `CREATE` / `JOIN` / `LEAVE` | 请求类型，见 2.5 与 [2.6 节](#26-工作流程运行时通信组销毁) |
+| `type` | 枚举 `CREATE` / `JOIN` / `LEAVE` | 请求类型，见 [2.5](#25-工作流程运行时通信组创建) 与 [2.6 节](#26-工作流程运行时通信组销毁) |
 | `state` | 枚举 `PENDING` / `RESOLVED` / `DONE` / `FAILED` | `PENDING` 待策略处理；`RESOLVED` 策略已写配置；`DONE` 设备已确认；`FAILED` 失败 |
 | `rank_id` | uint32，可空 | `JOIN` / `LEAVE` 请求的发起成员 |
 | `join_params` | 结构体 | 建组参数：模式、原语、数据类型、规约算子、租户与作业标识 |
@@ -323,7 +323,7 @@ IncManager 的全部持久状态由状态事件子系统存储，其他三个子
 | --- | --- | --- |
 | `gid` | uint64，主键 | 通信组全局标识，由 IncManager 分配 |
 | `policy_id` | uint32 | 采用的放置策略，见[第 5 节](#5-用户策略子系统参考设计) |
-| `mode` / `primitive` / `data_type` / `reduce_op` | 枚举 | 数据面行为参数，组内所有节点**MUST** 一致 |
+| `mode` / `primitive` / `data_type` / `reduce_op` | 枚举 | 数据面行为参数，组内所有节点 **MUST** 一致 |
 | `tenant_id` / `job_id` | 字符串 | 租户与作业标识，配额与隔离依据 |
 | `member_count` | uint32 | 成员总数，即应收到的 `JOIN` 数 |
 | `state` | 枚举 `CREATED` / `JOINING` / `BUILDING` / `ACTIVE` / `TEARING` | 组的生命周期阶段 |
@@ -377,7 +377,7 @@ IncManager 的全部持久状态由状态事件子系统存储，其他三个子
 | `gid` + `node_id` + `rule_id` | 联合主键 | 规则标识；控制面用于管理与回收，数据面不感知 |
 | `match_tuple` | (SIP, DIP, Dest-QP) | 头部匹配字段之一：标识入端点所在流的三元组 |
 | `match_opcode` | `BTH.OpCode` 掩码 | 头部匹配字段之二：区分控制 / 数据 / ACK 报文 |
-| `invocation` | (`primitive`, `operator`) | 调用：本次操作的原语与规约算子，由先行控制分组设定（[数据面 3.1 节](01-data-plane.md#31-报文格式)） |
+| `invocation` | (`primitive`, `operator`) | 调用：本次操作的原语与规约算子，由先行控制分组设定。实际路由选择还需结合目的 rank 或广播入向路径（[数据面 3.1 节](01-data-plane.md#31-报文格式)） |
 | `class` | 枚举 `CTRL` / `UP_DATA` / `DOWN_DATA` / `DATA` / `ACK` / `NAK` | 类别：驱动数据面模块流水线走向；各模式只用其子集 |
 | `ctx` / `ep` | 引用 `TreeNode`（即该节点上本组的上下文）/ 引用 `Endpoint` | 状态：该报文关联的本地上下文与入端点 |
 | `fanin` | uint32，可空 | 扇入：聚合完成判定阈值；非聚合类流为空 |
@@ -409,7 +409,7 @@ IncManager 的全部持久状态由状态事件子系统存储，其他三个子
 | `host_id` | 引用 `PhysicalNode` | 该成员所在主机 |
 | `local_qp` / `psn_init` | uint32 | 本成员端点的 QP 与初始包序号 |
 | `peer_switch_ep` | 引用 `Endpoint` | 首跳交换机侧的对端端点 |
-| `window_w` / `array_n` | uint32 | 端侧滑动窗口长度与状态数组长度，见[《概况和数据平面》](01-data-plane.md) |
+| `window_w` / `array_n` | uint32 | 端侧消息窗口 `W` 与报文槽数 `N`。Mode-II/III 须满足 `N ≥ 2 × M × W`，见[数据面 6.8 节](01-data-plane.md#68-参数设置)与[7.9 节](01-data-plane.md#79-参数设置) |
 
 引用完整性约束（**MUST** 由状态事件子系统在事务提交时强制，[2.3.5 节](#235-状态读写接口)）：
 
@@ -417,7 +417,7 @@ IncManager 的全部持久状态由状态事件子系统存储，其他三个子
 2. `TreeEdge` 的两个端点 **MUST** 属于同一 `gid`；
 3. 同一 `node_id` 上任意两个 `SramRange` **MUST NOT** 区间重叠，除非双方 `oversubscribed = true` 且属于同一租户（时间复用，[5.3 节](#53-策略三时间复用temporal-multiplexing)）；
 4. 删除 `IncTree` **MUST** 级联删除其全部子对象；
-5. `IncTree.state` 转 `ACTIVE` 前，`HostRule` 数量 **MUST** 等于 `member_count`。 对 Mode-II 和 Mode-III，还 **MUST** 校验全部主机端点的 `psn_init` 与组内统一值一致，并在进入 ACTIVE 前完成端侧配置确认。
+5. `IncTree.state` 转 `ACTIVE` 前，`HostRule` 数量 **MUST** 等于 `member_count`。对 Mode-II 和 Mode-III，还 **MUST** 校验全部主机端点的 `psn_init` 与组内统一值一致，并在进入 ACTIVE 前完成端侧配置确认。
 
 #### 2.3.4 视图状态数据结构
 
@@ -582,7 +582,7 @@ CommLib               OpenINC               NetMgmt               Policy        
 - **(5)** 双向都收到才合成一条 UP 链路，写入物理状态（Link）
 - **(6)** 物理状态收敛后以 `INIT_TopoChanged` 通知用户策略子系统，IncManager 开始受理建组请求；用户策略子系统随后读取物理状态即可得到完整拓扑
 
-消息类型：`INIT_NodeJoin` 节点已建连 · `INIT_CapReq` 请求能力上报 · `INIT_CapReply` 能力已上报 ·`INIT_LldpSend` 请求发出 LLDP · `INIT_LldpRecv` 收到 LLDP · `INIT_TopoChanged` 物理状态已收敛
+消息类型：`INIT_NodeJoin` 节点已建连 · `INIT_CapReq` 请求能力上报 · `INIT_CapReply` 能力已上报 · `INIT_LldpSend` 请求发出 LLDP · `INIT_LldpRecv` 收到 LLDP · `INIT_TopoChanged` 物理状态已收敛
 
 write / read = 对状态事件子系统内持久状态的写入 / 读取；消息箭头 = 发布方 → 订阅方（[2.2 节](#22-incmanager-的子系统)定义）
 
@@ -842,6 +842,7 @@ OpenINC 面向 IncAgent 的部分本质上是在配置[《概况和数据平面�
 
 两类连接使用同一套 OpenINC 消息定义，仅可用消息子集不同；采用 RPC 接口通信。控制流量 **MUST** 与 RDMA 数据流量隔离：走独立信道或带内独立 TC 队列。
 
+RPC 描述请求、响应与流式返回的语义。第 7 节的公共头与接口为实现参考，不构成可直接编译的 IDL 或完整的跨厂商序列化规范。对接双方须事先约定同一传输绑定，明确帧边界、头部承载位置、字节序、方法与消息类型映射、消息体编码、事务关联、流式结束与错误语义。绑定不一致时不得启动配置下发。不能仅凭版本一致推断字节流可互通。
 ### 3.2 子系统状态
 
 **OpenINC 子系统不保存任何持久状态。它只维护**：
@@ -943,7 +944,7 @@ service OpenIncService {
    | --- | --- | --- |
    | 首跳交换机端点 `<IP, QP>` | 放置结果 | CommLib 建 RoCE 连接的对端 |
    | 本 rank 端点的 QP 与初始 PSN | QP：CommLib 本地创建并经 CommunicatorJoin 上报；初始 PSN：IncManager 统一配置 | Mode-II 和 Mode-III **MUST** 全组相同初始 PSN（[数据面 4.2 节](01-data-plane.md#42-通信组初始化与销毁)） |
-   | 端侧窗口 `W`、状态数组长度 `N` | 按数据面参数设置计算 | 端侧滑动窗口流控（数据面 [图 5](#图-5-通信组销毁首个触发收齐回收先主机后交换机)） |
+   | 消息窗口 `W`、报文槽数 `N` | 依据约定的每消息最大报文数 `M`、路径与可用缓冲计算 | 端侧滑动窗口流控（数据面 [图 5](01-data-plane.md#图-5-commlib-滑动窗口流控allreduce)） |
    | 模式 / 原语 / 数据类型 / 规约算子 | 建组参数 | 端侧原语行为 |
    | MTU、是否可复现 | 能力交集 | 端侧分片与缓冲 |
 
@@ -1033,7 +1034,7 @@ service OpenIncService {
 
 1. 读取事务变更集 `ReadTxn(txn_id)`，得到本次新建（或删除，含提交前镜像）的全部配置对象；
 2. 把变更集里的交换机部分按 `node_id` 分组，再按 [3.3.4 节](#334-交换机规则下发)的四个类别（`RB`、`CTX`、`EP`、`TBL`）拆开；主机部分按 `host_id` 分组为 `HOST` 类别，共五个类别；
-3. 逐节点 / 逐主机、逐类别各发布一条消息：安装时为 `CRT_SwitchCfg`（`category ∈ RB/CTX/EP/TBL`）与 `CRT_HostCfg`（`HOST`）；删除时为 `DSTR_HostDel`（`HOST`，先发）与 `DSTR_SwitchDel`（`TBL → EP → CTX → RB` 逆序，后发）。OpenINC 子系统按收到的先后逐条下发 —— 3.3.4 与 [3.3.5 节](#335-主机配置)的顺序约束即由发布次序表达 —— 并把每条的执行结果以 `CRT_SwitchCfged` / `CRT_HostCfged` / `DSTR_HostDeled` / `DSTR_SwitchDeled` 回流；
+3. 逐节点 / 逐主机、逐类别各发布一条消息：安装时为 `CRT_SwitchCfg`（`category ∈ RB/CTX/EP/TBL`）与 `CRT_HostCfg`（`HOST`）；删除时为 `DSTR_HostDel`（`HOST`，先发）与 `DSTR_SwitchDel`（`TBL → EP → CTX → RB` 逆序，后发）。OpenINC 子系统按收到的先后逐条下发 —— [3.3.4](#334-交换机规则下发) 与 [3.3.5 节](#335-主机配置)的顺序约束即由发布次序表达 —— 并把每条的执行结果以 `CRT_SwitchCfged` / `CRT_HostCfged` / `DSTR_HostDeled` / `DSTR_SwitchDeled` 回流；
 4. 逐条核对回流结果、推进 `GroupRequest` 状态机（[4.2.1 节](#421-网络管理子系统订阅-openinc-子系统的消息)）。
 
 #### 4.2.4 网络管理子系统主动通知
@@ -1151,7 +1152,7 @@ EDT 把树的放置与资源分配解耦：先定树，再在每个树节点上�
 
 适用：高利用率、允许超订的场景。让多个组分时共享同一块物理 SRAM。
 
-读取状态：同 5.2，外加各组的占空比（duty cycle）历史（由 `NodeSramView.oversubscribed_bytes` 与组的调用统计得出）。
+读取状态：同 [5.2 节](#52-策略二空间复用spatial-multiplexing)，外加各组的占空比（duty cycle）历史（由 `NodeSramView.oversubscribed_bytes` 与组的调用统计得出）。
 
 容量模型：节点可用容量 = 未分配空间 + 按占空比加权的超订块。一块 SRAM 若被某组占用但该组只在 30% 的时间里真正通信，其 70% 可计入其他组的可用容量。
 
@@ -1160,7 +1161,7 @@ EDT 把树的放置与资源分配解耦：先定树，再在每个树节点上�
 - 首选：调度错峰。由上层作业调度器保证共享同一资源的组不并发调用。3D 并行训练是天然场景 —— 张量并行（TP）与数据并行（DP）组的通信相位本就交替，可无竞争地共享同一硬件；
 - 竞争回退（去中心或无法调度时）。组在交换机驻留的记录器上以 FCFS 抢锁；若未能锁定整棵树的全部资源，则执行 all-or-nothing 释放并回退到主机侧通信（如 NCCL），防止半占用、保证全系统推进。
 
-写入配置：在 5.2 基础上额外写入 —— `SramRange.oversubscribed = true`（允许区间重叠，但受 [2.3.3 节](#233-配置状态数据结构)约束 3 限制在同租户内）；记录器对象（承载 FCFS 锁），建组时安装、销毁时回收。`OnRelease` **MUST** 精确回收本组区间，不得误删共享区间上其他组的记录。
+写入配置：在 [5.2 节](#52-策略二空间复用spatial-multiplexing)基础上额外写入 —— `SramRange.oversubscribed = true`（允许区间重叠，但受 [2.3.3 节](#233-配置状态数据结构)约束 3 限制在同租户内）；记录器对象（承载 FCFS 锁），建组时安装、销毁时回收。`OnRelease` **MUST** 精确回收本组区间，不得误删共享区间上其他组的记录。
 
 ### 5.4 三类策略对比
 
@@ -1208,7 +1209,7 @@ EDT 把树的放置与资源分配解耦：先定树，再在每个树节点上�
 | `CONFIG_ORPHAN` | 设备上多出配置状态中不存在的对象 |
 | `CONFIG_MISMATCH` | 同一对象字段值不一致（附期望值与实际值） |
 
-网络管理子系统只告警，不自动修复。 之所以不自动重下发：其一，不一致的成因未知（带外修改、硬件故障、控制器自身缺陷），盲目覆盖会掩盖真实问题；其二，巡检可能与正在进行的建组或销毁事务交叠，自动修复有与在途变更相互踩踏的风险。修复与否由用户策略子系统决定：可对受影响组走重建路径（[6.2 节](#62-故障检测和转移)），或上报管理员、经确认后触发组重初始化。
+网络管理子系统只告警，不自动修复。之所以不自动重下发：其一，不一致的成因未知（带外修改、硬件故障、控制器自身缺陷），盲目覆盖会掩盖真实问题；其二，巡检可能与正在进行的建组或销毁事务交叠，自动修复有与在途变更相互踩踏的风险。修复与否由用户策略子系统决定：可对受影响组走重建路径（[6.2 节](#62-故障检测和转移)），或上报管理员、经确认后触发组重初始化。
 
 与重连校验的区别：重连校验是事件驱动的一次性核对（节点重连时由节点主动上报摘要）；本节是正常运行期间由控制器主动发起的周期性巡检，两者互补。
 
@@ -1222,7 +1223,7 @@ EDT 把树的放置与资源分配解耦：先定树，再在每个树节点上�
 - 仅带老化时间的表项按期老化，并缓存移除事件，重连后补发；
 - ETH+ 不支持失联自治（fail-standalone）—— 节点无自主决策权，不得在失联期间自行改变已装配置。
 
-因此控制面不可用只影响新组的建立，不影响已建组的运行。
+控制器失联期间不能建立新组。仅当已安装规则保持有效且数据路径正常时，已建组才可继续运行。
 
 **失联事件在子系统间的流转**：
 
@@ -1270,6 +1271,8 @@ message CtrlHeader {
 
 Hello 仅由 IncManagerService 提供，由 IncAgent / CommLib 主动调用。Echo 在两侧服务中均提供，支持 [3.3.1 节](#331-交换机--主机建连)的双向保活；连接仍由节点主动建立。
 
+若采用 [7.1.1 节](#711-消息公共头)所示固定头封装，按字段顺序紧凑排列时头长为 36 字节，不含编译器填充。`length` 包括头和该帧的消息体。接收方先校验长度下界、双方约定的上限和版本，再收齐帧并按约定的类型解码。每个在途请求以 `xid` 关联响应，流式响应需能识别同一请求的结束。采用自带分帧的 RPC 框架时，须明确公共头字段的等效承载方式，不能把示例结构体直接拼到框架帧前。
+
 ```protobuf
 // —— 节点侧实现，IncManager 调用 ——
 service IncNodeService {
@@ -1293,6 +1296,8 @@ service IncManagerService {
 ```
 
 #### 7.1.3 关键消息
+
+`max_fanin` 是交换机在本机安装规则时使用的能力上限，不属于 `CapabilityReply`。控制器不能将端点总数上限等同于单个聚合点的最大扇入度。设备校验失败时按规则批次的失败与回滚流程处理。
 
 ```protobuf
 message CapabilityReply {
@@ -1338,6 +1343,8 @@ message HostConfig {
 }
 ```
 
+`window_w` 以消息计，`array_n` 以报文槽计。每条消息最大报文数 `M` 由部署时的分片约定确定，不从总数据长度或 MTU 单独推断。控制器、主机和交换机必须使用一致的上界。无法确认上界或容量不足时不得启用该配置。
+
 #### 7.1.4 第 3 节各服务的伪代码
 
 ```text
@@ -1345,16 +1352,20 @@ message HostConfig {
 // 3.3.1 建连与保活（OpenINC 子系统侧）
 on_new_connection(conn):
     hello = conn.recv()
+    // 由受信任的节点登记信息核对连接身份与 UUID，得到 node_id。若携带源节点编号，也须一致。
+    node_id = resolve_verified_node(conn, hello.node_uuid)
+    if node_id is None: conn.close(); return
     ver = highest_common(hello.versions, LOCAL_VERSIONS)
     if ver is None: conn.send(HelloReply(accepted=false)); conn.close(); return
     conn.send(HelloReply(negotiated_version=ver, accepted=true))
-    sessions[hello.node_id] = Session(conn, ver, uuid=hello.node_uuid,   // 连接表按 node_id 索引
+    sessions[node_id] = Session(conn, ver, node_id=node_id, uuid=hello.node_uuid,   // 连接表按 node_id 索引
                                       role=hello.role, state=ACTIVE, last_echo=now())
-    publish("INIT_NodeJoin", {node_id: hello.node_id, role: hello.role,
+    publish("INIT_NodeJoin", {node_id: node_id, role: hello.role,
                               negotiated_version: ver, node_uuid: hello.node_uuid})
 
 every ECHO_INTERVAL:
     for s in sessions.values():
+        if s.state != ACTIVE: continue
         s.conn.send(EchoRequest())
         if now() - s.last_echo > ECHO_INTERVAL * ECHO_FAIL_MULT:
             s.state = DOWN
@@ -1414,20 +1425,20 @@ on_message("AUDIT_Request", ev):
 
 #### 7.2.2 消息类型目录
 
-消息类型按"工作流程前缀 + 语义名"命名（[2.2 节](#22-incmanager-的子系统)定义二）。同一类型只有一种含义、一个发布方、一个订阅方；"含义"列括号内为 早期内部稿的事件名，供对照。
+消息类型由工作流程前缀和语义名组成，见 [2.2 节](#22-incmanager-的子系统)定义二。下表给出各类型的发布方、订阅方及含义。
 
 ##### INIT　系统初始化（2.4 节、图3）
 
 **消息流向与含义**
 
-| 类型 | 发布方 → 订阅方 | 含义（旧事件名） |
+| 类型 | 发布方 → 订阅方 | 含义 |
 | --- | --- | --- |
-| `INIT_NodeJoin` | OpenINC → 网络管理 | 节点已建连（NodeConnected） |
-| `INIT_CapReq` | 网络管理 → OpenINC | 请求能力上报（CapabilityRequest） |
-| `INIT_CapReply` | OpenINC → 网络管理 | 能力已上报（CapabilitiesReported） |
-| `INIT_LldpSend` | 网络管理 → OpenINC | 请求发出 LLDP（LldpEmitRequest） |
-| `INIT_LldpRecv` | OpenINC → 网络管理 | 收到 LLDP（LldpReceived） |
-| `INIT_TopoChanged` | 网络管理 → 用户策略 | 物理状态已收敛（PhysicalChanged，初始化阶段） |
+| `INIT_NodeJoin` | OpenINC → 网络管理 | 节点已建连 |
+| `INIT_CapReq` | 网络管理 → OpenINC | 请求能力上报 |
+| `INIT_CapReply` | OpenINC → 网络管理 | 能力已上报 |
+| `INIT_LldpSend` | 网络管理 → OpenINC | 请求发出 LLDP |
+| `INIT_LldpRecv` | OpenINC → 网络管理 | 收到 LLDP |
+| `INIT_TopoChanged` | 网络管理 → 用户策略 | 物理状态已收敛 |
 
 **消息上下文与关联条款**
 
@@ -1444,19 +1455,19 @@ on_message("AUDIT_Request", ev):
 
 **消息流向与含义**
 
-| 类型 | 发布方 → 订阅方 | 含义（旧事件名） |
+| 类型 | 发布方 → 订阅方 | 含义 |
 | --- | --- | --- |
-| `CRT_GidReq` | OpenINC → 网络管理 | 建组请求（GroupCreateRequested） |
-| `CRT_GidReply` | 网络管理 → OpenINC | 建组应答（GroupReply） |
-| `CRT_GroupJoin` | OpenINC → 网络管理 | 入组请求（GroupJoinRequested） |
-| `CRT_GroupJoinN` | 网络管理 → 用户策略 | 请求放置（IncTreeRequest） |
-| `CRT_GroupCfg` | 用户策略 → 网络管理 | 放置事务已提交（本版新增） |
-| `CRT_SwitchCfg` | 网络管理 → OpenINC | 交换机配置下发（ConfigChanged，RB/CTX/EP/TBL） |
-| `CRT_SwitchCfged` | OpenINC → 网络管理 | 交换机配置结果（RuleInstalled / RuleFailed） |
-| `CRT_HostCfg` | 网络管理 → OpenINC | 主机配置下发（ConfigChanged，HOST） |
-| `CRT_HostCfged` | OpenINC → 网络管理 | 主机配置结果（HostConfigAck） |
-| `CRT_GroupBuilt1` | 网络管理 → 用户策略 | 建组完成（IncTreeDone） |
-| `CRT_GroupBuilt2` | 网络管理 → OpenINC | 入组应答（GroupReply） |
+| `CRT_GidReq` | OpenINC → 网络管理 | 建组请求 |
+| `CRT_GidReply` | 网络管理 → OpenINC | 建组应答 |
+| `CRT_GroupJoin` | OpenINC → 网络管理 | 入组请求 |
+| `CRT_GroupJoinN` | 网络管理 → 用户策略 | 请求放置 |
+| `CRT_GroupCfg` | 用户策略 → 网络管理 | 放置事务已提交 |
+| `CRT_SwitchCfg` | 网络管理 → OpenINC | 交换机配置下发 |
+| `CRT_SwitchCfged` | OpenINC → 网络管理 | 交换机配置结果 |
+| `CRT_HostCfg` | 网络管理 → OpenINC | 主机配置下发 |
+| `CRT_HostCfged` | OpenINC → 网络管理 | 主机配置结果 |
+| `CRT_GroupBuilt1` | 网络管理 → 用户策略 | 建组完成 |
+| `CRT_GroupBuilt2` | 网络管理 → OpenINC | 入组应答 |
 
 **消息上下文与关联条款**
 
@@ -1478,17 +1489,17 @@ on_message("AUDIT_Request", ev):
 
 **消息流向与含义**
 
-| 类型 | 发布方 → 订阅方 | 含义（旧事件名） |
+| 类型 | 发布方 → 订阅方 | 含义 |
 | --- | --- | --- |
-| `DSTR_GroupLeave` | OpenINC → 网络管理 | 离组请求（GroupLeaveRequested） |
-| `DSTR_GroupN` | 网络管理 → 用户策略 | 请求回收（IncTreeRelease） |
-| `DSTR_GroupDel` | 用户策略 → 网络管理 | 回收事务已提交（本版新增） |
-| `DSTR_HostDel` | 网络管理 → OpenINC | 主机配置删除（ConfigChanged，HOST，`is_delete`） |
-| `DSTR_HostDeled` | OpenINC → 网络管理 | 主机配置删除结果（HostConfigAck） |
-| `DSTR_SwitchDel` | 网络管理 → OpenINC | 交换机配置删除（ConfigChanged，`is_delete`，类别逆序） |
-| `DSTR_SwitchDeled` | OpenINC → 网络管理 | 交换机配置删除结果（RuleInstalled / RuleFailed） |
-| `DSTR_GroupDeled1` | 网络管理 → 用户策略 | 销毁完成（IncTreeDone） |
-| `DSTR_GroupDeled2` | 网络管理 → OpenINC | 离组应答（GroupReply） |
+| `DSTR_GroupLeave` | OpenINC → 网络管理 | 离组请求 |
+| `DSTR_GroupN` | 网络管理 → 用户策略 | 请求回收 |
+| `DSTR_GroupDel` | 用户策略 → 网络管理 | 回收事务已提交 |
+| `DSTR_HostDel` | 网络管理 → OpenINC | 主机配置删除 |
+| `DSTR_HostDeled` | OpenINC → 网络管理 | 主机配置删除结果 |
+| `DSTR_SwitchDel` | 网络管理 → OpenINC | 交换机配置删除 |
+| `DSTR_SwitchDeled` | OpenINC → 网络管理 | 交换机配置删除结果 |
+| `DSTR_GroupDeled1` | 网络管理 → 用户策略 | 销毁完成 |
+| `DSTR_GroupDeled2` | 网络管理 → OpenINC | 离组应答 |
 
 **消息上下文与关联条款**
 
@@ -1508,12 +1519,12 @@ on_message("AUDIT_Request", ev):
 
 **消息流向与含义**
 
-| 类型 | 发布方 → 订阅方 | 含义（旧事件名） |
+| 类型 | 发布方 → 订阅方 | 含义 |
 | --- | --- | --- |
-| `EXPT_NodeDiscon` | OpenINC → 网络管理 | 节点失联（NodeDisconnected） |
-| `EXPT_PortStatus` | OpenINC → 网络管理 | 端口状态变化（PortStatusChanged） |
-| `EXPT_NodeAsync` | OpenINC → 网络管理 | 数据面异步事件（NodeAsyncEvent） |
-| `EXPT_PhyChange` | 网络管理 → 用户策略 | 物理状态变化（PhysicalChanged，运行期） |
+| `EXPT_NodeDiscon` | OpenINC → 网络管理 | 节点失联 |
+| `EXPT_PortStatus` | OpenINC → 网络管理 | 端口状态变化 |
+| `EXPT_NodeAsync` | OpenINC → 网络管理 | 数据面异步事件 |
+| `EXPT_PhyChange` | 网络管理 → 用户策略 | 物理状态变化 |
 
 **消息上下文与关联条款**
 
@@ -1530,11 +1541,11 @@ on_message("AUDIT_Request", ev):
 
 **消息流向与含义**
 
-| 类型 | 发布方 → 订阅方 | 含义（旧事件名） |
+| 类型 | 发布方 → 订阅方 | 含义 |
 | --- | --- | --- |
-| `AUDIT_Request` | 网络管理 → OpenINC | 读取节点配置（ReadConfigRequest） |
-| `AUDIT_Reply` | OpenINC → 网络管理 | 节点配置读取结果（ConfigRead） |
-| `AUDIT_Alert` | 网络管理 → 用户策略 | 一致性告警（ConsistencyAlert） |
+| `AUDIT_Request` | 网络管理 → OpenINC | 读取节点配置 |
+| `AUDIT_Reply` | OpenINC → 网络管理 | 节点配置读取结果 |
+| `AUDIT_Alert` | 网络管理 → 用户策略 | 一致性告警 |
 
 **消息上下文与关联条款**
 
@@ -1577,7 +1588,7 @@ on_message("AUDIT_Request", ev):
 
 #### 7.3.1 INC_DB 逻辑库与键命名
 
-在 Redis 中创建名为 `INC_DB` 的逻辑库（沿用 SONiC 的 `database_config.json` 约定：名称 `INC_DB`，分隔符 `|`，库编号由实现方分配、不与 SONiC 既有库冲突）。每个状态对象一个 Redis Hash，键 = 表名 `|` 主键各字段，Hash 字段名与 2.3.2–[2.3.4 节](#234-视图状态数据结构)的数据结构逐项对应：
+在 Redis 中创建名为 `INC_DB` 的逻辑库（沿用 SONiC 的 `database_config.json` 约定：名称 `INC_DB`，分隔符 `|`，库编号由实现方分配、不与 SONiC 既有库冲突）。每个状态对象一个 Redis Hash，键 = 表名 `|` 主键各字段，Hash 字段名与 [2.3.2](#232-物理状态数据结构)–[2.3.4 节](#234-视图状态数据结构)的数据结构逐项对应：
 
 ```text
 # 物理状态（PHY）
@@ -1635,13 +1646,13 @@ Redis 的 `MULTI` / `EXEC` 只保证命令连续执行、没有回滚，因此 [
 
 | 操作 | 接口 | 随后发布的消息 |
 | --- | --- | --- |
-| 用户策略读三类状态 | `ReadPhysical` / `ReadConfig` / `ReadView`（2.3.5） | 无 |
-| 用户策略写配置状态 | `BeginTxn` / `Write` / `CommitTxn`（2.3.5） | 由用户策略子系统发 `CRT_GroupCfg` / `DSTR_GroupDel` |
+| 用户策略读三类状态 | `ReadPhysical` / `ReadConfig` / `ReadView`（[2.3.5](#235-状态读写接口)） | 无 |
+| 用户策略写配置状态 | `BeginTxn` / `Write` / `CommitTxn`（[2.3.5](#235-状态读写接口)） | 由用户策略子系统发 `CRT_GroupCfg` / `DSTR_GroupDel` |
 | 网管写物理状态 | 同上 | 由网络管理子系统发 `INIT_TopoChanged`（初始化）或 `EXPT_PhyChange`（运行期） |
 | 网管写配置状态（请求状态机） | 同上 | 到达终态时发 `CRT_GroupBuilt1` / `DSTR_GroupDeled1` |
-| 网管读变更集后 | `ReadTxn`（2.3.5） | 逐节点逐类别发 `CRT_SwitchCfg` / `CRT_HostCfg` / `DSTR_HostDel` / `DSTR_SwitchDel` |
-| 一致性巡检发现物理偏差 | 写物理状态（6.1） | `EXPT_PhyChange` |
-| 一致性巡检发现配置偏差 | 不写状态（6.1） | `AUDIT_Alert` |
+| 网管读变更集后 | `ReadTxn`（[2.3.5](#235-状态读写接口)） | 逐节点逐类别发 `CRT_SwitchCfg` / `CRT_HostCfg` / `DSTR_HostDel` / `DSTR_SwitchDel` |
+| 一致性巡检发现物理偏差 | 写物理状态（[6.1](#61-配置与状态一致性检查)） | `EXPT_PhyChange` |
+| 一致性巡检发现配置偏差 | 不写状态（[6.1](#61-配置与状态一致性检查)） | `AUDIT_Alert` |
 
 [返回目录](#目录)
 
@@ -1650,7 +1661,7 @@ Redis 的 `MULTI` / `EXEC` 只保证命令连续执行、没有回滚，因此 [
 - 信道安全：两类连接 **MUST** 使用 TLS 1.3；节点 **MUST** 以证书或预共享密钥向 IncManager 认证，未认证连接 **MUST** 在 `Hello` 阶段拒绝。
 - 租户隔离：每个 `IncTree` 携带 `tenant_id` / `job_id`。不同租户的组 **MUST NOT** 共享上下文与 SRAM 区间；时间复用的超订仅允许在同一租户内（[2.3.3 节](#233-配置状态数据结构)约束 3）。
 - 配额：每租户可配置最大并发组数、最大 SRAM 总占用、最大树深；超限时 `Eligible` 失败。
-- 建组鉴权：`CommunicatorCreate` / `CommunicatorJoin` **MUST** 校验请求方 `tenant_id` （CommLib在消息内加入此标识符）与其认证身份一致。
+- 建组鉴权：`CommunicatorCreate` / `CommunicatorJoin` **MUST** 校验请求方 `tenant_id`（CommLib 在消息内加入此标识符）与其认证身份一致。
 
 [返回目录](#目录)
 
