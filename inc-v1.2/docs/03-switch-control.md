@@ -77,19 +77,105 @@ IncAgent 由三个上下堆叠的模块和一个状态事件总线构成：最�
 [放大查看图 1（SVG）](../assets/figures/inc-3-01.svg) · [插图索引](#插图索引)
 
 <details>
-<summary>展开图 1 的原生 Mermaid 图</summary>
+<summary>展开图 1 的 LaTeX TikZ 源码</summary>
 
-```mermaid
-flowchart TB
-    M["IncManager"] <-->|RPC / TLS| C["(1) OpenINC 客户端"]
-    C <-->|读 STATE_DB · 写 APPL_DB| B["(4) Redis · 状态与事件总线"]
-    O["(2) IncOrch"] <-->|配置拆解与状态同步| B
-    B <-->|读写 ASIC_DB| S["(3) AsicSync"]
-    S <-->|SAI / SDK| E["IncEngine"]
-    class B ctrl
-    class E data
-    classDef ctrl fill:#e4f1ff,stroke:#2373ae,color:#103c63,stroke-width:1.5px
-    classDef data fill:#d9f7f2,stroke:#138579,color:#075448,stroke-width:1.5px
+```latex
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{xeCJK}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,decorations.pathreplacing,shapes.geometric}
+\setmainfont{Microsoft YaHei}
+\setsansfont{Microsoft YaHei}
+\setmonofont{Consolas}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+\setCJKmonofont{Microsoft YaHei}
+
+\definecolor{boxFill}{HTML}{EAF6FF}
+\definecolor{boxStroke}{HTML}{2873AA}
+\definecolor{ctrlFill}{HTML}{E4F1FF}
+\definecolor{ctrlStroke}{HTML}{2373AE}
+\definecolor{ctrlText}{HTML}{103C63}
+\definecolor{dataFill}{HTML}{D9F7F2}
+\definecolor{dataStroke}{HTML}{138579}
+\definecolor{dataText}{HTML}{075448}
+\definecolor{grpFill}{HTML}{F7FAFC}
+\definecolor{grpStroke}{HTML}{7FA4C0}
+\definecolor{lineCol}{HTML}{305A77}
+\definecolor{textCol}{HTML}{103555}
+\definecolor{mutedCol}{HTML}{4A6B82}
+\definecolor{bandFill}{HTML}{F2F7FB}
+
+\tikzset{
+  >=Stealth,
+  every node/.style={font=\sffamily\small, text=textCol},
+  basebox/.style={draw=boxStroke, fill=boxFill, rounded corners=2pt, line width=0.9pt, align=center, minimum height=7.5mm},
+  ctrlbox/.style={draw=ctrlStroke, fill=ctrlFill, text=ctrlText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  databox/.style={draw=dataStroke, fill=dataFill, text=dataText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  grpbox/.style={draw=grpStroke, fill=grpFill, rounded corners=3pt, line width=0.8pt},
+  solidarr/.style={draw=lineCol, line width=0.95pt, ->},
+  solidbi/.style={draw=lineCol, line width=0.95pt, <->},
+  dasharr/.style={draw=lineCol, line width=0.9pt, dashed, ->},
+  dashbi/.style={draw=lineCol, line width=0.9pt, dashed, <->},
+  dotline/.style={draw=grpStroke, line width=0.8pt, densely dotted},
+}
+\begin{document}
+
+\begin{tikzpicture}[x=1cm, y=1cm]
+  % Top IncManager
+  \node[ctrlbox, minimum width=5.6cm, minimum height=0.8cm] (im) at (2.8, 10.15) {IncManager (OpenINC server)};
+
+  % Outer IncAgent box
+  \draw[grpbox, line width=1.1pt] (-0.35, 0.75) rectangle (14.4, 8.55);
+  \node[font=\sffamily\normalsize\bfseries, text=textCol, anchor=west] at (0.0, 8.2) {IncAgent};
+
+  % Left 3 modules
+  \node[basebox, minimum width=5.6cm, minimum height=1.75cm, align=center] (cli) at (2.8, 6.75)
+    {\textbf{(1) OpenINC Client}\\[2pt]{\footnotesize\ttfamily session, codec, LLDP tx/rx}};
+
+  \node[basebox, minimum width=5.6cm, minimum height=1.95cm, align=center] (orch) at (2.8, 4.45)
+    {\textbf{(2) IncOrch}\\[2pt]{\footnotesize\ttfamily translate, decompose, orchestrate}\\{\footnotesize\ttfamily relay physical state}};
+
+  \node[basebox, minimum width=5.6cm, minimum height=1.75cm, align=center] (sync) at (2.8, 2.05)
+    {\textbf{(3) AsicSync}\\[2pt]{\footnotesize\ttfamily SAI / SDK driver, probe, readback}};
+
+  % Right: State & Event Bus (Redis) with 3 DBs
+  \draw[draw=ctrlStroke, fill=ctrlFill!55, rounded corners=3pt, line width=1pt] (8.7, 1.1) rectangle (14.0, 7.85);
+  \node[font=\sffamily\small\bfseries, text=ctrlText] at (11.35, 7.5) {(4) State \& Event Bus (Redis)};
+
+  \node[draw=ctrlStroke, fill=white, rounded corners=2pt, line width=0.85pt, minimum width=4.75cm, minimum height=1.55cm, align=left, inner sep=5pt, font=\ttfamily\scriptsize, text=textCol] (sdb) at (11.35, 6.35)
+    {\textbf{STATE\_DB}\\[2pt]\ \ physical: caps,\\\ \ ports, oper};
+
+  \node[draw=ctrlStroke, fill=white, rounded corners=2pt, line width=0.85pt, minimum width=4.75cm, minimum height=1.85cm, align=left, inner sep=5pt, font=\ttfamily\scriptsize, text=textCol] (adb) at (11.35, 4.4)
+    {\textbf{APPL\_DB}\\[2pt]\ \ config: context,\\\ \ endpoint, rule,\\\ \ rb, pipe, port ip};
+
+  \node[draw=ctrlStroke, fill=white, rounded corners=2pt, line width=0.85pt, minimum width=4.75cm, minimum height=1.65cm, align=left, inner sep=5pt, font=\ttfamily\scriptsize, text=textCol] (asdb) at (11.35, 2.25)
+    {\textbf{ASIC\_DB}\\[2pt]\ \ physical (copy)\\\ \ config: small tbls};
+
+  % Arrows: OpenINC Client <-> Redis
+  \draw[solidarr] ($(cli.east)+(0, 0.5)$) -- ($(8.7, 7.25)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {write APPL};
+  \draw[solidarr] ($(cli.east)+(0, 0.0)$) -- ($(8.7, 6.75)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {read STATE};
+  \draw[dashbi] ($(cli.east)+(0, -0.5)$) -- ($(8.7, 6.25)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {pub / sub};
+
+  % Arrows: IncOrch <-> Redis
+  \draw[solidarr] ($(orch.east)+(0, 0.65)$) -- ($(8.7, 5.1)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {read APPL, ASIC};
+  \draw[solidarr] ($(orch.east)+(0, 0.22)$) -- ($(8.7, 4.67)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {write STATE};
+  \draw[solidarr] ($(orch.east)+(0, -0.22)$) -- ($(8.7, 4.23)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {write ASIC};
+  \draw[dashbi] ($(orch.east)+(0, -0.65)$) -- ($(8.7, 3.8)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {pub / sub};
+
+  % Arrows: AsicSync <-> Redis
+  \draw[solidarr] ($(sync.east)+(0, 0.5)$) -- ($(8.7, 2.55)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {read ASIC};
+  \draw[solidarr] ($(sync.east)+(0, 0.0)$) -- ($(8.7, 2.05)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {write ASIC};
+  \draw[dashbi] ($(sync.east)+(0, -0.5)$) -- ($(8.7, 1.55)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {pub / sub};
+
+  % Top & Bottom external links
+  \draw[solidbi, line width=1pt] (im.south) -- (cli.north) node[pos=0.28, right=5pt, font=\ttfamily\footnotesize] {OpenINC (RPC over TLS)};
+
+  \node[databox, minimum width=5.6cm, minimum height=0.8cm] (ie) at (2.8, -0.85) {IncEngine (ASIC, data plane)};
+  \draw[solidarr, line width=1pt] (sync.south) -- (ie.north) node[pos=0.72, right=5pt, font=\ttfamily\footnotesize] {SAI / vendor SDK};
+\end{tikzpicture}
+
+\end{document}
 ```
 
 </details>
@@ -436,12 +522,15 @@ IncManager          OpenIncCli              IncOrch              AsicSync       
 sequenceDiagram
     participant M as IncManager
     participant C as OpenIncCli
+    participant O as IncOrch
+    participant S as AsicSync
     participant E as IncEngine
     M->>C: (1) CapabilityRequest
-    Note over C: (2) 读 STATE
+    Note over C: (2) 读 STATE（不经 IncOrch/AsicSync）
     C-->>M: CapabilityReply
     M->>C: (3) EmitLldp(port)
     C->>E: (4) 经 netdev 发出 LLDP 帧
+    Note right of E: -> neighbor
     E-->>C: 收到邻居的 LLDP 帧
     C->>M: (5) AsyncEvent(LLDP)
     Note over M: (6) 按 LLDP_INTERVAL 重复

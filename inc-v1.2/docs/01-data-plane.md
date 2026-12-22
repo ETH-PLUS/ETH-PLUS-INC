@@ -104,27 +104,118 @@
 
 #### 图 1 在网计算体系结构：分层模型、组件与组件间接口
 
-图中以一个主机为例。另一主机采用相同的应用、通信库和网卡分层。
+图中左右两侧为对称主机，中间为控制平面与交换机；虚线表示控制平面链路与层间接口，实线表示数据平面链路。
 
 [![第 1 册图 1 · 分层模型与六类接口](../assets/figures/inc-1-01.svg)](../assets/figures/inc-1-01.svg)
 
 [放大查看图 1（SVG）](../assets/figures/inc-1-01.svg) · [插图索引](#插图索引)
 
 <details>
-<summary>展开图 1 的原生 Mermaid 图</summary>
+<summary>展开图 1 的 LaTeX TikZ 源码</summary>
 
-```mermaid
-flowchart TB
-    A["GPU / 应用"] ---|"(a)"| C["CommLib"]
-    M["IncManager"] <-->|"(d)"| C
-    M <-->|"(e)"| G["IncAgent"]
-    C ---|"(b)"| N["RoCE NIC"]
-    N ---|"(c)"| E["IncEngine"]
-    G -->|"(f)"| E
-    class M,G ctrl
-    class N,E data
-    classDef ctrl fill:#e4f1ff,stroke:#2373ae,color:#103c63,stroke-width:1.5px
-    classDef data fill:#d9f7f2,stroke:#138579,color:#075448,stroke-width:1.5px
+```latex
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{xeCJK}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,decorations.pathreplacing,shapes.geometric}
+\setmainfont{Microsoft YaHei}
+\setsansfont{Microsoft YaHei}
+\setmonofont{Consolas}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+\setCJKmonofont{Microsoft YaHei}
+
+\definecolor{boxFill}{HTML}{EAF6FF}
+\definecolor{boxStroke}{HTML}{2873AA}
+\definecolor{ctrlFill}{HTML}{E4F1FF}
+\definecolor{ctrlStroke}{HTML}{2373AE}
+\definecolor{ctrlText}{HTML}{103C63}
+\definecolor{dataFill}{HTML}{D9F7F2}
+\definecolor{dataStroke}{HTML}{138579}
+\definecolor{dataText}{HTML}{075448}
+\definecolor{grpFill}{HTML}{F7FAFC}
+\definecolor{grpStroke}{HTML}{7FA4C0}
+\definecolor{lineCol}{HTML}{305A77}
+\definecolor{textCol}{HTML}{103555}
+\definecolor{mutedCol}{HTML}{4A6B82}
+\definecolor{bandFill}{HTML}{F2F7FB}
+
+\tikzset{
+  >=Stealth,
+  every node/.style={font=\sffamily\small, text=textCol},
+  basebox/.style={draw=boxStroke, fill=boxFill, rounded corners=2pt, line width=0.9pt, align=center, minimum height=7.5mm},
+  ctrlbox/.style={draw=ctrlStroke, fill=ctrlFill, text=ctrlText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  databox/.style={draw=dataStroke, fill=dataFill, text=dataText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  grpbox/.style={draw=grpStroke, fill=grpFill, rounded corners=3pt, line width=0.8pt},
+  solidarr/.style={draw=lineCol, line width=0.95pt, ->},
+  solidbi/.style={draw=lineCol, line width=0.95pt, <->},
+  dasharr/.style={draw=lineCol, line width=0.9pt, dashed, ->},
+  dashbi/.style={draw=lineCol, line width=0.9pt, dashed, <->},
+  dotline/.style={draw=grpStroke, line width=0.8pt, densely dotted},
+}
+\begin{document}
+
+\begin{tikzpicture}[x=1cm, y=1cm]
+  % Layer labels on right side
+  \node[font=\sffamily\footnotesize\bfseries, text=mutedCol, anchor=west] at (13.3, 6.2) {APPLICATION};
+  \node[font=\sffamily\footnotesize\bfseries, text=mutedCol, anchor=west] at (13.3, 4.35) {COL. COM. LIB.};
+  \node[font=\sffamily\footnotesize\bfseries, text=mutedCol, anchor=west] at (13.3, 2.35) {TRANSPORT};
+  \node[font=\sffamily\footnotesize\bfseries, text=mutedCol, anchor=west] at (13.3, 0.7) {NETWORK LAYER};
+
+  % Left Host outer box
+  \draw[grpbox] (0, 1.35) rectangle (3.7, 7.05);
+  \node[font=\sffamily\small\bfseries, text=textCol] at (1.85, 7.35) {Host};
+  \node[basebox, minimum width=1.35cm, minimum height=0.75cm] (lg1) at (1.05, 6.2) {GPU};
+  \node[basebox, minimum width=1.35cm, minimum height=0.75cm] (lg2) at (2.65, 6.2) {GPU};
+  \draw[dotline] (0.15, 5.3) -- (3.55, 5.3) node[midway, fill=grpFill, inner sep=2pt, font=\sffamily\footnotesize] {(a)};
+  \node[basebox, minimum width=2.95cm, minimum height=0.8cm] (lcl) at (1.85, 4.35) {CommLib};
+  \draw[dotline] (0.15, 3.45) -- (3.55, 3.45) node[midway, fill=grpFill, inner sep=2pt, font=\sffamily\footnotesize] {(b)};
+  \draw[draw=dataStroke, fill=white, rounded corners=2pt, line width=0.8pt] (0.35, 1.6) rectangle (3.35, 3.05);
+  \node[font=\sffamily\scriptsize\bfseries, text=dataText, anchor=west] at (0.48, 2.82) {NIC};
+  \node[databox, minimum width=2.2cm, minimum height=0.75cm] (lnic) at (1.85, 2.15) {RoCE};
+
+  % Right Host outer box
+  \draw[grpbox] (9.1, 1.35) rectangle (12.8, 7.05);
+  \node[font=\sffamily\small\bfseries, text=textCol] at (10.95, 7.35) {Host};
+  \node[basebox, minimum width=1.35cm, minimum height=0.75cm] (rg1) at (10.15, 6.2) {GPU};
+  \node[basebox, minimum width=1.35cm, minimum height=0.75cm] (rg2) at (11.75, 6.2) {GPU};
+  \draw[dotline] (9.25, 5.3) -- (12.65, 5.3) node[midway, fill=grpFill, inner sep=2pt, font=\sffamily\footnotesize] {(a)};
+  \node[basebox, minimum width=2.95cm, minimum height=0.8cm] (rcl) at (10.95, 4.35) {CommLib};
+  \draw[dotline] (9.25, 3.45) -- (12.65, 3.45) node[midway, fill=grpFill, inner sep=2pt, font=\sffamily\footnotesize] {(b)};
+  \draw[draw=dataStroke, fill=white, rounded corners=2pt, line width=0.8pt] (9.45, 1.6) rectangle (12.45, 3.05);
+  \node[font=\sffamily\scriptsize\bfseries, text=dataText, anchor=west] at (9.58, 2.82) {NIC};
+  \node[databox, minimum width=2.2cm, minimum height=0.75cm] (rnic) at (10.95, 2.15) {RoCE};
+
+  % Center Control Plane
+  \node[font=\sffamily\small\bfseries, text=ctrlText] at (6.4, 7.35) {Control Plane};
+  \node[ctrlbox, minimum width=3.1cm, minimum height=0.85cm] (im) at (6.4, 6.2) {IncManager};
+
+  % Center Switch outer box
+  \draw[grpbox, fill=bandFill] (4.55, 0.1) rectangle (8.25, 3.15);
+  \node[font=\sffamily\scriptsize\bfseries, text=textCol, anchor=west] at (4.7, 2.92) {Switch};
+  \node[ctrlbox, minimum width=2.8cm, minimum height=0.75cm] (ia) at (6.4, 2.2) {IncAgent};
+  \node[databox, minimum width=2.8cm, minimum height=0.75cm] (ie) at (6.4, 0.7) {IncEngine};
+
+  % Control links (dashed) with junction dot at (6.4, 4.35)
+  \draw[dasharr] (im.south) -- (ia.north) node[pos=0.22, right=2pt, font=\sffamily\footnotesize] {(e)};
+  \draw[dashbi] (lcl.east) -- (rcl.west) node[pos=0.32, fill=white, inner sep=2pt, font=\sffamily\footnotesize] {(d)};
+  \fill[lineCol] (6.4, 4.35) circle (1.8pt);
+
+  % Switch internal config (solid)
+  \draw[solidarr] (ia.south) -- (ie.north) node[midway, right=2pt, font=\sffamily\footnotesize] {(f)};
+
+  % Data plane links (solid)
+  \draw[solidarr] (lnic.south) |- (ie.west) node[pos=0.72, fill=white, inner sep=2pt, font=\sffamily\footnotesize] {(c)};
+  \draw[solidarr] (rnic.south) |- (ie.east) node[pos=0.72, fill=white, inner sep=2pt, font=\sffamily\footnotesize] {(c)};
+
+  % Subtle legend
+  \draw[dashbi] (1.6, -0.55) -- (2.5, -0.55);
+  \node[anchor=west, font=\sffamily\footnotesize, text=mutedCol] at (2.6, -0.55) {虚线 = 控制平面链路与层间接口};
+  \draw[solidarr] (7.6, -0.55) -- (8.5, -0.55);
+  \node[anchor=west, font=\sffamily\footnotesize, text=mutedCol] at (8.6, -0.55) {实线 = 数据平面链路};
+\end{tikzpicture}
+
+\end{document}
 ```
 
 </details>
@@ -200,14 +291,14 @@ RoCE NIC 为标准网卡，无硬件改动
 
 ```mermaid
 flowchart TB
-    R["(1) S3 · root"] ---|"(a) ep6 ↔ ep5"| S["(2) S1"]
-    R ---|"ep12 ↔ ep11"| T["(2) S2"]
-    S ---|"(b) ep2 ↔ ep1"| A["(3) rank0"]
-    S ---|"ep4 ↔ ep3"| B["(3) rank1"]
-    T ---|"ep8 ↔ ep7"| C["(3) rank2"]
-    T ---|"ep10 ↔ ep9"| D["(3) rank3"]
+    R["(1) S3 (root)"] ---|"ep6<br/>(a)<br/>ep5"| S1["(2) S1"]
+    R ---|"ep12<br/>│<br/>ep11"| S2["(2) S2"]
+    S1 ---|"ep2<br/>(b)<br/>ep1"| R0["(3) rank0"]
+    S1 ---|"ep4<br/>│<br/>ep3"| R1["(3) rank1"]
+    S2 ---|"ep8<br/>│<br/>ep7"| R2["(3) rank2"]
+    S2 ---|"ep10<br/>│<br/>ep9"| R3["(3) rank3"]
     class R ctrl
-    class S,T data
+    class S1,S2 data
     classDef ctrl fill:#e4f1ff,stroke:#2373ae,color:#103c63,stroke-width:1.5px
     classDef data fill:#d9f7f2,stroke:#138579,color:#075448,stroke-width:1.5px
 ```
@@ -330,20 +421,74 @@ ETH+ 数据平面不引入私有 INC 头，全部语义承载于标准 RoCEv2 �
 [放大查看图 3（SVG）](../assets/figures/inc-1-03.svg) · [插图索引](#插图索引)
 
 <details>
-<summary>展开图 3 的原生 Mermaid 图</summary>
+<summary>展开图 3 的 LaTeX TikZ 源码</summary>
 
-```mermaid
-flowchart TB
-    E["Eth Hdr"] --> I["IPv4 Hdr · SIP / DIP"]
-    I --> U["UDP · dport = 4791"]
-    U --> B["BTH"]
-    B --> M["(1) ImmDt · 4 B · 仅控制分组"]
-    M --> P["(2) Payload · 数据分组为一个 MTU"]
-    P --> C["ICRC"]
-    class M ctrl
-    class P data
-    classDef ctrl fill:#e4f1ff,stroke:#2373ae,color:#103c63,stroke-width:1.5px
-    classDef data fill:#d9f7f2,stroke:#138579,color:#075448,stroke-width:1.5px
+```latex
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{xeCJK}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,decorations.pathreplacing,shapes.geometric}
+\setmainfont{Microsoft YaHei}
+\setsansfont{Microsoft YaHei}
+\setmonofont{Consolas}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+\setCJKmonofont{Microsoft YaHei}
+
+\definecolor{boxFill}{HTML}{EAF6FF}
+\definecolor{boxStroke}{HTML}{2873AA}
+\definecolor{ctrlFill}{HTML}{E4F1FF}
+\definecolor{ctrlStroke}{HTML}{2373AE}
+\definecolor{ctrlText}{HTML}{103C63}
+\definecolor{dataFill}{HTML}{D9F7F2}
+\definecolor{dataStroke}{HTML}{138579}
+\definecolor{dataText}{HTML}{075448}
+\definecolor{grpFill}{HTML}{F7FAFC}
+\definecolor{grpStroke}{HTML}{7FA4C0}
+\definecolor{lineCol}{HTML}{305A77}
+\definecolor{textCol}{HTML}{103555}
+\definecolor{mutedCol}{HTML}{4A6B82}
+\definecolor{bandFill}{HTML}{F2F7FB}
+
+\tikzset{
+  >=Stealth,
+  every node/.style={font=\sffamily\small, text=textCol},
+  basebox/.style={draw=boxStroke, fill=boxFill, rounded corners=2pt, line width=0.9pt, align=center, minimum height=7.5mm},
+  ctrlbox/.style={draw=ctrlStroke, fill=ctrlFill, text=ctrlText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  databox/.style={draw=dataStroke, fill=dataFill, text=dataText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  grpbox/.style={draw=grpStroke, fill=grpFill, rounded corners=3pt, line width=0.8pt},
+  solidarr/.style={draw=lineCol, line width=0.95pt, ->},
+  solidbi/.style={draw=lineCol, line width=0.95pt, <->},
+  dasharr/.style={draw=lineCol, line width=0.9pt, dashed, ->},
+  dashbi/.style={draw=lineCol, line width=0.9pt, dashed, <->},
+  dotline/.style={draw=grpStroke, line width=0.8pt, densely dotted},
+}
+\begin{document}
+
+\begin{tikzpicture}[x=1cm, y=1cm]
+  \tikzset{
+    pkt/.style={draw=boxStroke, fill=boxFill, line width=0.95pt, minimum height=1.55cm, align=center, anchor=west, inner sep=4pt, font=\sffamily\small}
+  }
+  \node[pkt, minimum width=1.55cm] (eth) at (0, 0) {Eth\\Hdr};
+  \node[pkt, minimum width=2.05cm] (ip) at (eth.east) {IPv4 Hdr\\{\footnotesize\ttfamily SIP / DIP}};
+  \node[pkt, minimum width=2.05cm] (udp) at (ip.east) {UDP\\{\footnotesize\ttfamily dport=4791}};
+  \node[pkt, minimum width=1.3cm] (bth) at (udp.east) {BTH};
+  \node[pkt, fill=ctrlFill, draw=ctrlStroke, text=ctrlText, minimum width=2.35cm, line width=1.1pt] (imm) at (bth.east) {\textbf{[ImmDt 4B]}\\{\footnotesize 仅控制分组}};
+  \node[pkt, fill=dataFill, draw=dataStroke, text=dataText, minimum width=2.55cm, line width=1.1pt] (pay) at (imm.east) {\textbf{Payload}\\{\footnotesize\ttfamily = MTU}};
+  \node[pkt, minimum width=1.45cm] (icrc) at (pay.east) {ICRC};
+
+  % (2) shallower, (1) deeper -> ZERO crossing!
+  \draw[solidarr, <-, draw=dataStroke] ($(pay.south)+(0,-0.08)$) -- ($(pay.south)+(0,-0.82)$) -- ++(0.6,0)
+    node[anchor=west, font=\sffamily\footnotesize, text=dataText] {(2) Payload：聚合 / 复制对象（数据分组载荷，精准一个 MTU）};
+  \draw[solidarr, <-, draw=ctrlStroke] ($(imm.south)+(0,-0.08)$) -- ($(imm.south)+(0,-1.52)$) -- ++(0.6,0)
+    node[anchor=west, font=\sffamily\footnotesize, text=ctrlText] {(1) ImmDt：仅控制分组携带（32 位立即数）};
+
+  % Summary line on bottom-left
+  \node[anchor=west, font=\sffamily\footnotesize, text=mutedCol, align=left] at (0, -1.25)
+    {通信组识别三元组：{\ttfamily (SIP, DIP, Dest-QP)}\\随路传输与寻址：{\ttfamily BTH.OpCode / BTH.PSN / BTH.Dest-QP}};
+\end{tikzpicture}
+
+\end{document}
 ```
 
 </details>
@@ -490,12 +635,45 @@ FP8 格式：E4M3FN 的指数偏置为 7，`0x7F` / `0xFF` 为 NaN，不表示�
 
 ```mermaid
 flowchart TB
-    A["(a) AllReduce"] --> U["ep2 + ep4 → ▲ → ep5"]
-    U --> D["ep5 → ep2、ep4"]
-    R["(b) Reduce · dst = rank0"] --> V["ep2 + ep4 → ▲ → ep5"]
-    B["(c) Broadcast · src = rank0"] --> W["ep2 → ep4、ep5"]
-    class A,R,B ctrl
-    class D data
+    subgraph A["(a) AllReduce"]
+        direction LR
+        subgraph AU["上行数据：聚合后向根送"]
+            direction LR
+            a_ep2["ep2"] --> a_agg["▲ 聚合点"]
+            a_ep4["ep4"] --> a_agg
+            a_agg --> a_ep5["ep5"]
+        end
+        subgraph AD["下行数据：复制到其他端点"]
+            direction LR
+            ad_ep5["ep5"] --> ad_ep2["ep2"]
+            ad_ep5 --> ad_ep4["ep4"]
+        end
+        AU ~~~ AD
+    end
+    subgraph B["(b) Reduce (dst = rank0)"]
+        direction LR
+        subgraph BU["上行数据：聚合后向 dst 送"]
+            direction LR
+            b_ep2["ep2"] --> b_agg["▲ 聚合点"]
+            b_ep4["ep4"] --> b_agg
+            b_agg --> b_ep5["ep5"]
+        end
+        b_note["下行无数据<br/>ACK 处理见 6.2、7.3 节"]
+        BU ~~~ b_note
+    end
+    subgraph C["(c) Broadcast (src = rank0)"]
+        direction LR
+        subgraph CU["上行数据：复制到其他端点"]
+            direction LR
+            c_ep2["ep2"] --> c_ep5["ep5"]
+            c_ep2 --> c_ep4["ep4"]
+        end
+        c_note["下行无数据<br/>ACK 处理见 6.2、7.3 节"]
+        CU ~~~ c_note
+    end
+    A ~~~ B ~~~ C
+    class a_agg,b_agg ctrl
+    class ad_ep2,ad_ep4,c_ep4,c_ep5 data
     classDef ctrl fill:#e4f1ff,stroke:#2373ae,color:#103c63,stroke-width:1.5px
     classDef data fill:#d9f7f2,stroke:#138579,color:#075448,stroke-width:1.5px
 ```
@@ -565,18 +743,92 @@ CommLib 窗口流控：采用配对 Send-Recv verbs 做消息粒度流控——�
 [放大查看图 5（SVG）](../assets/figures/inc-1-05.svg) · [插图索引](#插图索引)
 
 <details>
-<summary>展开图 5 的原生 Mermaid 图</summary>
+<summary>展开图 5 的 LaTeX TikZ 源码</summary>
 
-```mermaid
-flowchart TB
-    S["发送缓冲 · W 条消息"] -->|send WR| Q["RDMA QP"]
-    R["接收缓冲"] -->|预投 recv WR| Q
-    Q -->|"(1) send-done CQE"| A["滑动窗口后移"]
-    Q -->|"(2) recv-done CQE"| B["结果回填"]
-    class Q ctrl
-    class A,B data
-    classDef ctrl fill:#e4f1ff,stroke:#2373ae,color:#103c63,stroke-width:1.5px
-    classDef data fill:#d9f7f2,stroke:#138579,color:#075448,stroke-width:1.5px
+```latex
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{xeCJK}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,decorations.pathreplacing,shapes.geometric}
+\setmainfont{Microsoft YaHei}
+\setsansfont{Microsoft YaHei}
+\setmonofont{Consolas}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+\setCJKmonofont{Microsoft YaHei}
+
+\definecolor{boxFill}{HTML}{EAF6FF}
+\definecolor{boxStroke}{HTML}{2873AA}
+\definecolor{ctrlFill}{HTML}{E4F1FF}
+\definecolor{ctrlStroke}{HTML}{2373AE}
+\definecolor{ctrlText}{HTML}{103C63}
+\definecolor{dataFill}{HTML}{D9F7F2}
+\definecolor{dataStroke}{HTML}{138579}
+\definecolor{dataText}{HTML}{075448}
+\definecolor{grpFill}{HTML}{F7FAFC}
+\definecolor{grpStroke}{HTML}{7FA4C0}
+\definecolor{lineCol}{HTML}{305A77}
+\definecolor{textCol}{HTML}{103555}
+\definecolor{mutedCol}{HTML}{4A6B82}
+\definecolor{bandFill}{HTML}{F2F7FB}
+
+\tikzset{
+  >=Stealth,
+  every node/.style={font=\sffamily\small, text=textCol},
+  basebox/.style={draw=boxStroke, fill=boxFill, rounded corners=2pt, line width=0.9pt, align=center, minimum height=7.5mm},
+  ctrlbox/.style={draw=ctrlStroke, fill=ctrlFill, text=ctrlText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  databox/.style={draw=dataStroke, fill=dataFill, text=dataText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  grpbox/.style={draw=grpStroke, fill=grpFill, rounded corners=3pt, line width=0.8pt},
+  solidarr/.style={draw=lineCol, line width=0.95pt, ->},
+  solidbi/.style={draw=lineCol, line width=0.95pt, <->},
+  dasharr/.style={draw=lineCol, line width=0.9pt, dashed, ->},
+  dashbi/.style={draw=lineCol, line width=0.9pt, dashed, <->},
+  dotline/.style={draw=grpStroke, line width=0.8pt, densely dotted},
+}
+\begin{document}
+
+\begin{tikzpicture}[x=1cm, y=1cm]
+  % Send Buffer
+  \node[font=\sffamily\small\bfseries, text=textCol] at (2.25, 4.15) {Send Buffer};
+  \foreach \i in {0,1,2} {
+    \draw[draw=ctrlStroke, fill=ctrlFill, line width=0.95pt] (\i*0.9, 3.1) rectangle (\i*0.9+0.9, 3.8);
+    \node[font=\ttfamily\small, text=ctrlText] at (\i*0.9+0.45, 3.45) {msg};
+  }
+  \foreach \i in {3,4} {
+    \draw[draw=boxStroke, fill=boxFill, line width=0.85pt] (\i*0.9, 3.1) rectangle (\i*0.9+0.9, 3.8);
+    \node[font=\ttfamily\small, text=mutedCol] at (\i*0.9+0.45, 3.45) {msg};
+  }
+  \draw[decorate, decoration={brace, amplitude=5pt, mirror}, draw=ctrlStroke, line width=0.95pt]
+    (0.05, 2.95) -- (2.65, 2.95) node[midway, below=6pt, font=\sffamily\footnotesize\bfseries, text=ctrlText] (win) {Window (W msgs)};
+
+  % Receive Buffer
+  \node[font=\sffamily\small\bfseries, text=textCol] at (8.55, 4.15) {Receive Buffer};
+  \foreach \i in {0,1,2} {
+    \draw[draw=dataStroke, fill=dataFill, line width=0.95pt] (6.3+\i*0.9, 3.1) rectangle (6.3+\i*0.9+0.9, 3.8);
+    \node[font=\ttfamily\small, text=dataText] at (6.3+\i*0.9+0.45, 3.45) {msg};
+  }
+  \foreach \i in {3,4} {
+    \draw[draw=boxStroke, fill=boxFill, line width=0.85pt] (6.3+\i*0.9, 3.1) rectangle (6.3+\i*0.9+0.9, 3.8);
+    \node[font=\ttfamily\small, text=mutedCol] at (6.3+\i*0.9+0.45, 3.45) {msg};
+  }
+  \draw[decorate, decoration={brace, amplitude=5pt, mirror}, draw=dataStroke, line width=0.95pt]
+    (6.35, 2.95) -- (8.95, 2.95) node[midway, below=6pt, font=\sffamily\footnotesize\bfseries, text=dataText] (rwr) {recv WR posted};
+
+  % RDMA QP wide box
+  \node[ctrlbox, minimum width=10.8cm, minimum height=0.95cm, font=\sffamily\normalsize\bfseries] (qp) at (5.4, 0.75) {RDMA QP};
+
+  % Arrows: Send WR down, Recv WC UP!
+  \draw[solidarr, line width=1.1pt] (win.south) -- (1.35, 1.25) node[midway, right=4pt, font=\ttfamily\footnotesize] {send WR};
+  \draw[solidarr, line width=1.1pt, draw=dataStroke] (7.65, 1.25) -- (rwr.south) node[midway, right=4pt, font=\ttfamily\footnotesize, text=dataText] {recv WC};
+
+  % Bottom CQE annotations
+  \node[anchor=north, font=\sffamily\footnotesize, text=ctrlText, align=center] at (2.4, 0.1)
+    {{\ttfamily send-done CQE} \textbf{(1)}\\窗口后移，继续提交新消息};
+  \node[anchor=north, font=\sffamily\footnotesize, text=dataText, align=center] at (8.4, 0.1)
+    {{\ttfamily recv-done CQE} \textbf{(2)}\\将结果消息写入结果缓冲区};
+\end{tikzpicture}
+
+\end{document}
 ```
 
 </details>
@@ -640,19 +892,85 @@ Mode-I 面向可支持完整 RoCE 协议栈的高端交换机，提供“重量�
 [放大查看图 6（SVG）](../assets/figures/inc-1-06.svg) · [插图索引](#插图索引)
 
 <details>
-<summary>展开图 6 的原生 Mermaid 图</summary>
+<summary>展开图 6 的 LaTeX TikZ 源码</summary>
 
-```mermaid
-flowchart TB
-    C["(1) 子节点 · 每个子节点一个 QP"] <--> T["(4) 完整 RoCE 栈"]
-    P["(2) 父节点 · 一个 QP"] <--> T
-    T -->|消息重组| A["(3) AggregateData"]
-    A --> R["ReplicateData"]
-    R -->|提交消息| T
-    class T ctrl
-    class A,R data
-    classDef ctrl fill:#e4f1ff,stroke:#2373ae,color:#103c63,stroke-width:1.5px
-    classDef data fill:#d9f7f2,stroke:#138579,color:#075448,stroke-width:1.5px
+```latex
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{xeCJK}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,decorations.pathreplacing,shapes.geometric}
+\setmainfont{Microsoft YaHei}
+\setsansfont{Microsoft YaHei}
+\setmonofont{Consolas}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+\setCJKmonofont{Microsoft YaHei}
+
+\definecolor{boxFill}{HTML}{EAF6FF}
+\definecolor{boxStroke}{HTML}{2873AA}
+\definecolor{ctrlFill}{HTML}{E4F1FF}
+\definecolor{ctrlStroke}{HTML}{2373AE}
+\definecolor{ctrlText}{HTML}{103C63}
+\definecolor{dataFill}{HTML}{D9F7F2}
+\definecolor{dataStroke}{HTML}{138579}
+\definecolor{dataText}{HTML}{075448}
+\definecolor{grpFill}{HTML}{F7FAFC}
+\definecolor{grpStroke}{HTML}{7FA4C0}
+\definecolor{lineCol}{HTML}{305A77}
+\definecolor{textCol}{HTML}{103555}
+\definecolor{mutedCol}{HTML}{4A6B82}
+
+\tikzset{
+  >=Stealth,
+  every node/.style={font=\sffamily\small, text=textCol},
+  basebox/.style={draw=boxStroke, fill=boxFill, rounded corners=2pt, line width=0.9pt, align=center, minimum height=7.5mm},
+  ctrlbox/.style={draw=ctrlStroke, fill=ctrlFill, text=ctrlText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  databox/.style={draw=dataStroke, fill=dataFill, text=dataText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  grpbox/.style={draw=grpStroke, fill=grpFill, rounded corners=3pt, line width=0.8pt},
+  solidarr/.style={draw=lineCol, line width=0.95pt, ->},
+  solidbi/.style={draw=lineCol, line width=0.95pt, <->},
+}
+\begin{document}
+
+\begin{tikzpicture}[x=1cm, y=1cm]
+  % Outer Mode-I switch box
+  \draw[grpbox, line width=1.1pt] (3.1, 0.2) rectangle (11.7, 5.55);
+  \node[font=\sffamily\small\bfseries, text=textCol] at (7.4, 5.22) {Mode-I switch (PS node)};
+
+  % APP layer (top)
+  \node[font=\sffamily\footnotesize, text=dataText] at (7.4, 4.65) {APP layer (message granularity) · (3)};
+  \node[databox, minimum width=2.7cm, minimum height=0.72cm] (agg) at (5.55, 3.85) {AggregateData};
+  \node[databox, minimum width=2.7cm, minimum height=0.72cm] (rep) at (9.25, 3.85) {ReplicateData};
+  \draw[solidarr, line width=1pt] (agg.east) -- (rep.west);
+
+  % Transport layer (middle)
+  \node[ctrlbox, minimum width=7.7cm, minimum height=1.25cm, align=center] (tr) at (7.4, 2.0)
+    {\textbf{Transport layer: full RoCE stack · (4)}\\[3pt]{\footnotesize\ttfamily ConnectionMgmt \textbar\ HandleAck \textbar\ Retransmission}};
+
+  % Up / Down loop between Transport and APP
+  \draw[solidarr, line width=0.95pt] (4.0, 2.63) |- (agg.west);
+  \draw[solidarr, line width=0.95pt] (rep.east) -| (10.8, 2.63);
+  \node[anchor=west, font=\sffamily\scriptsize, text=mutedCol] at (4.08, 3.22) {消息重组};
+  \node[anchor=east, font=\sffamily\scriptsize, text=mutedCol] at (10.72, 3.22) {提交消息};
+
+  % LookupTable (bottom)
+  \node[basebox, minimum width=7.7cm, minimum height=0.65cm, font=\ttfamily\footnotesize] (lt) at (7.4, 0.72)
+    {LookupTable: <IP, QP> $\rightarrow$ connection / context};
+
+  % Left external: (1) child connections
+  \node[basebox, minimum width=2.2cm, minimum height=1.15cm, align=center] (ch) at (0.8, 2.0)
+    {\textbf{(1) 子节点}\\[2pt]{\footnotesize RoCE $\times D$}};
+  \draw[solidarr, line width=1pt] ($(ch.east)+(0, 0.25)$) -- ($(3.1, 2.25)$);
+  \draw[solidarr, line width=1pt] ($(3.1, 1.75)$) -- ($(ch.east)+(0, -0.25)$);
+
+  % Right external: (2) parent connection
+  \node[basebox, minimum width=2.2cm, minimum height=1.15cm, align=center] (pa) at (14.0, 2.0)
+    {\textbf{(2) 父节点}\\[2pt]{\footnotesize RoCE $\times 1$}};
+  \draw[solidarr, line width=1pt] ($(11.7, 2.25)$) -- ($(pa.west)+(0, 0.25)$);
+  \draw[solidarr, line width=1pt] ($(pa.west)+(0, -0.25)$) -- ($(11.7, 1.75)$);
+\end{tikzpicture}
+
+\end{document}
 ```
 
 </details>
@@ -848,28 +1166,124 @@ P   = M * W            // 每端点最大在途数据报文数
 
 #### 图 8 Mode-II AllReduce 四阶段（a、b 为数据面聚合与广播，c、d 为 ACK 反射闭环）
 
-主机 ep1、ep3 分别接交换机 ep2、ep4。时序图自上而下表示先后顺序，原图以向上和向下的箭头表示聚合与广播。
+主机 ep1、ep3 分别接交换机 ep2、ep4。(a)(b) 为数据面聚合与广播，(c)(d) 为端侧回 ACK 与首跳交换机反射闭环。
 
 [![第 1 册图 8 · 聚合、广播与 ACK 反射](../assets/figures/inc-1-08.svg)](../assets/figures/inc-1-08.svg)
 
 [放大查看图 8（SVG）](../assets/figures/inc-1-08.svg) · [插图索引](#插图索引)
 
 <details>
-<summary>展开图 8 的原生 Mermaid 图</summary>
+<summary>展开图 8 的 LaTeX TikZ 源码</summary>
 
-```mermaid
-sequenceDiagram
-    participant H as 主机 ep1 / ep3
-    participant S as 首跳交换机
-    participant P as 父节点 ep6
-    H->>S: (a) 数据进入 ep2、ep4
-    Note over S: (1) 满扇入后聚合
-    S->>P: 从 ep5 发送
-    P->>S: (b) 结果进入 ep5
-    S->>H: 经 ep2、ep4 复制下发
-    H-->>S: (c) 各主机回 ACK
-    Note over S: (2) 改写头部
-    S-->>H: (d) 反射 ACK 至各主机 (3)
+```latex
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{xeCJK}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,decorations.pathreplacing,shapes.geometric}
+\setmainfont{Microsoft YaHei}
+\setsansfont{Microsoft YaHei}
+\setmonofont{Consolas}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+\setCJKmonofont{Microsoft YaHei}
+
+\definecolor{boxFill}{HTML}{EAF6FF}
+\definecolor{boxStroke}{HTML}{2873AA}
+\definecolor{ctrlFill}{HTML}{E4F1FF}
+\definecolor{ctrlStroke}{HTML}{2373AE}
+\definecolor{ctrlText}{HTML}{103C63}
+\definecolor{dataFill}{HTML}{D9F7F2}
+\definecolor{dataStroke}{HTML}{138579}
+\definecolor{dataText}{HTML}{075448}
+\definecolor{grpFill}{HTML}{F7FAFC}
+\definecolor{grpStroke}{HTML}{7FA4C0}
+\definecolor{lineCol}{HTML}{305A77}
+\definecolor{textCol}{HTML}{103555}
+\definecolor{mutedCol}{HTML}{4A6B82}
+\definecolor{bandFill}{HTML}{F2F7FB}
+
+\tikzset{
+  >=Stealth,
+  every node/.style={font=\sffamily\small, text=textCol},
+  basebox/.style={draw=boxStroke, fill=boxFill, rounded corners=2pt, line width=0.9pt, align=center, minimum height=7.5mm},
+  ctrlbox/.style={draw=ctrlStroke, fill=ctrlFill, text=ctrlText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  databox/.style={draw=dataStroke, fill=dataFill, text=dataText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  grpbox/.style={draw=grpStroke, fill=grpFill, rounded corners=3pt, line width=0.8pt},
+  solidarr/.style={draw=lineCol, line width=0.95pt, ->},
+  solidbi/.style={draw=lineCol, line width=0.95pt, <->},
+  dasharr/.style={draw=lineCol, line width=0.9pt, dashed, ->},
+  dashbi/.style={draw=lineCol, line width=0.9pt, dashed, <->},
+  dotline/.style={draw=grpStroke, line width=0.8pt, densely dotted},
+}
+\begin{document}
+
+\begin{tikzpicture}[x=1cm, y=1cm]
+  \tikzset{
+    epnode/.style={draw=boxStroke, fill=boxFill, rounded corners=2pt, minimum width=1.15cm, minimum height=0.55cm, font=\ttfamily\footnotesize, text=textCol},
+    hostnode/.style={draw=dataStroke, fill=dataFill, rounded corners=2pt, minimum width=1.65cm, minimum height=0.58cm, font=\ttfamily\footnotesize, text=dataText},
+    parnode/.style={draw=ctrlStroke, fill=ctrlFill, rounded corners=2pt, minimum width=2.0cm, minimum height=0.58cm, font=\ttfamily\footnotesize, text=ctrlText},
+    panel/.style={draw=grpStroke, fill=grpFill, rounded corners=4pt, line width=0.8pt}
+  }
+
+  % Panel (a) aggregate
+  \draw[panel] (-0.3, 4.4) rectangle (5.7, 9.75);
+  \node[anchor=west, font=\sffamily\small\bfseries, text=textCol] at (0.0, 9.4) {(a) aggregate（聚合）};
+  \node[parnode] (a_par) at (2.7, 8.6) {parent.ep6};
+  \node[epnode] (a_ep5) at (2.7, 7.35) {[ep5]};
+  \node[epnode] (a_ep2) at (1.4, 5.95) {[ep2]};
+  \node[epnode] (a_ep4) at (4.0, 5.95) {[ep4]};
+  \node[hostnode] (a_h1) at (1.4, 4.8) {host.ep1};
+  \node[hostnode] (a_h3) at (4.0, 4.8) {host.ep3};
+  \draw[solidarr] (a_h1.north) -- (a_ep2.south) node[midway, left=2pt, font=\ttfamily\scriptsize] {data};
+  \draw[solidarr] (a_h3.north) -- (a_ep4.south) node[midway, right=2pt, font=\ttfamily\scriptsize] {data};
+  \draw[draw=lineCol, line width=0.95pt] (a_ep2.north) |- (2.7, 6.55);
+  \draw[draw=lineCol, line width=0.95pt] (a_ep4.north) |- (2.7, 6.55);
+  \draw[solidarr] (2.7, 6.55) -- (a_ep5.south);
+  \node[anchor=west, font=\sffamily\scriptsize, text=ctrlText] at (3.65, 6.85) {(1) 满扇入};
+  \draw[solidarr] (a_ep5.north) -- (a_par.south) node[midway, right=3pt, font=\ttfamily\scriptsize] {data};
+
+  % Panel (b) broadcast
+  \draw[panel] (7.2, 4.4) rectangle (13.4, 9.75);
+  \node[anchor=west, font=\sffamily\small\bfseries, text=textCol] at (7.5, 9.4) {(b) broadcast（广播）};
+  \node[parnode] (b_par) at (10.3, 8.6) {parent.ep6};
+  \node[epnode] (b_ep5) at (10.3, 7.35) {[ep5]};
+  \node[epnode] (b_ep2) at (9.0, 5.95) {[ep2]};
+  \node[epnode] (b_ep4) at (11.6, 5.95) {[ep4]};
+  \node[hostnode] (b_h1) at (9.0, 4.8) {host.ep1};
+  \node[hostnode] (b_h3) at (11.6, 4.8) {host.ep3};
+  \draw[solidarr] (b_par.south) -- (b_ep5.north) node[midway, right=3pt, font=\ttfamily\scriptsize] {result};
+  \draw[draw=lineCol, line width=0.95pt] (b_ep5.south) -- (10.3, 6.55);
+  \draw[solidarr] (10.3, 6.55) -| (b_ep2.north);
+  \draw[solidarr] (10.3, 6.55) -| (b_ep4.north);
+  \draw[solidarr] (b_ep2.south) -- (b_h1.north) node[midway, left=2pt, font=\ttfamily\scriptsize] {result};
+  \draw[solidarr] (b_ep4.south) -- (b_h3.north) node[midway, right=2pt, font=\ttfamily\scriptsize] {result};
+
+  % Panel (c) hosts reply ACK
+  \draw[panel] (-0.3, 0.0) rectangle (5.7, 3.65);
+  \node[anchor=west, font=\sffamily\small\bfseries, text=textCol] at (0.0, 3.3) {(c) hosts reply ACK（端侧回 ACK）};
+  \node[epnode] (c_ep2) at (1.4, 2.2) {[ep2]};
+  \node[epnode] (c_ep4) at (4.0, 2.2) {[ep4]};
+  \node[hostnode] (c_h1) at (1.4, 0.7) {host.ep1};
+  \node[hostnode] (c_h3) at (4.0, 0.7) {host.ep3};
+  \draw[solidarr] (c_h1.north) -- (c_ep2.south) node[midway, left=2pt, font=\ttfamily\scriptsize] {ACK};
+  \draw[solidarr] (c_h3.north) -- (c_ep4.south) node[midway, right=2pt, font=\ttfamily\scriptsize] {ACK};
+
+  % Panel (d) first-hop switch reflects ACK
+  \draw[panel] (7.2, 0.0) rectangle (13.4, 3.65);
+  \node[anchor=west, font=\sffamily\small\bfseries, text=textCol] at (7.5, 3.3) {(d) switch reflects ACK（首跳反射）};
+  \node[epnode] (d_ep2) at (9.0, 2.2) {[ep2]};
+  \node[epnode] (d_ep4) at (11.6, 2.2) {[ep4]};
+  \node[hostnode] (d_h1) at (9.0, 0.7) {host.ep1};
+  \node[hostnode] (d_h3) at (11.6, 0.7) {host.ep3};
+  \draw[solidarr, draw=ctrlStroke] (d_ep2.south) -- (d_h1.north) node[midway, right=2pt, font=\sffamily\scriptsize, text=ctrlText] {(3) 反射 ACK};
+  \draw[solidarr, draw=ctrlStroke] (d_ep4.south) -- (d_h3.north);
+
+  % Dashed reflection transition (2) from (c) to (d)
+  \draw[dasharr, line width=1.1pt, draw=ctrlStroke] (c_ep4.east) -- (d_ep2.west)
+    node[midway, above=3pt, fill=white, inner sep=2pt, font=\sffamily\scriptsize\bfseries, text=ctrlText] {(2) 改写头部反射};
+\end{tikzpicture}
+
+\end{document}
 ```
 
 </details>
@@ -1097,14 +1511,16 @@ Mode-III 介于 Mode-I 的全栈复杂性与 Mode-II 的极简性之间：提供
 
 ```mermaid
 flowchart TB
-    L["LookupTable"] -->|DATA| C["CheckDuplicate"]
-    C --> A["AggregateData"] --> D["ReplicateData"]
-    D --> T["TranslateHeader"] --> F["Forward"]
-    L -->|ACK| K["(1) ReceiveAck"]
+    L["LookupTable"] -->|"DATA"| C["CheckDuplicate"]
+    L -->|"ACK"| K["(1) ReceiveAck"]
+    C --> A["AggregateData"]
+    A --> D["ReplicateData"]
+    D --> T["TranslateHeader"]
+    T --> F["Forward"]
     K -.-> R["RecycleBuffer"]
-    L -.->|DATA| S["(2) SendAck"]
-    T -.-> P["(3) Retransmission"]
-    P -->|timer| F
+    C -.->|"就绪检查触发"| S["(2) SendAck"]
+    T -.->|"触发发送计时"| P["(3) Retransmission"]
+    P -->|"timer"| F
     class L,K,R,S,P ctrl
     class A,D data
     classDef ctrl fill:#e4f1ff,stroke:#2373ae,color:#103c63,stroke-width:1.5px
@@ -1167,14 +1583,22 @@ Mode-III 引入管道抽象来描述上下文和端点状态，在每个交换�
 <summary>展开图 10 的原生 Mermaid 图</summary>
 
 ```mermaid
-flowchart TB
-    U["上游"] -->|data| I["(1) 入端点 · arrived[N] / epsn"]
-    I -->|ACK| U
-    I --> P["(2) Pipe · payload[N] / degree[N] / psnStart"]
-    P --> O["出端点 · lastAcked / maxPsnSent / resend timer"]
-    O -->|data| D["下游"]
-    D -->|ACK| O
-    class I,O ctrl
+flowchart LR
+    UP["上游"] -->|"data pkt"| IN
+    IN -->|"ACK"| UP
+    subgraph INC["incoming endpoints"]
+        IN["Endpoint 1 (Recv States)<br/>arrived[N]<br/>epsn · (1)"]
+    end
+    subgraph PIPE["Pipe · (2)"]
+        P["payload[N]<br/>degree[N]<br/>psnStart"]
+    end
+    subgraph OUTC["outgoing endpoints"]
+        OUT["Endpoint A (Send States)<br/>lastAcked<br/>maxPsnSent<br/>resend timer"]
+    end
+    IN --> P --> OUT
+    OUT -->|"data"| DN["下游"]
+    DN -->|"ACK"| OUT
+    class IN,OUT ctrl
     class P data
     classDef ctrl fill:#e4f1ff,stroke:#2373ae,color:#103c63,stroke-width:1.5px
     classDef data fill:#d9f7f2,stroke:#138579,color:#075448,stroke-width:1.5px
@@ -1391,7 +1815,7 @@ P &= MW, \qquad N \geq 2P
 
 #### 图 11 传输效率对比（存储转发粒度）
 
-两列分别标出每跳的存储转发粒度。时间轴见下方原图。
+左右对比报文粒度流水线（Mode-II/III）与消息粒度存储转发（Mode-I）的传输时间开销。
 
 | 转发单位 | 图中时延表达式 |
 | --- | --- |
@@ -1403,20 +1827,90 @@ P &= MW, \qquad N \geq 2P
 [放大查看图 11（SVG）](../assets/figures/inc-1-11.svg) · [插图索引](#插图索引)
 
 <details>
-<summary>展开图 11 的原生 Mermaid 图</summary>
+<summary>展开图 11 的 LaTeX TikZ 源码</summary>
 
-```mermaid
-flowchart TB
-    A["(a) Mode-II / III · 报文"] --> A1["hop 1 · U 字节"]
-    A1 --> A2["hop 2 · U 字节"]
-    A2 --> A3["hop 3 · U 字节"]
-    B["(b) Mode-I · 消息"] --> B1["hop 1 · M × U 字节"]
-    B1 --> B2["hop 2 · M × U 字节"]
-    B2 --> B3["hop 3 · M × U 字节"]
-    class A,A1,A2,A3 data
-    class B,B1,B2,B3 ctrl
-    classDef ctrl fill:#e4f1ff,stroke:#2373ae,color:#103c63,stroke-width:1.5px
-    classDef data fill:#d9f7f2,stroke:#138579,color:#075448,stroke-width:1.5px
+```latex
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{xeCJK}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,decorations.pathreplacing,shapes.geometric}
+\setmainfont{Microsoft YaHei}
+\setsansfont{Microsoft YaHei}
+\setmonofont{Consolas}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+\setCJKmonofont{Microsoft YaHei}
+
+\definecolor{boxFill}{HTML}{EAF6FF}
+\definecolor{boxStroke}{HTML}{2873AA}
+\definecolor{ctrlFill}{HTML}{E4F1FF}
+\definecolor{ctrlStroke}{HTML}{2373AE}
+\definecolor{ctrlText}{HTML}{103C63}
+\definecolor{dataFill}{HTML}{D9F7F2}
+\definecolor{dataStroke}{HTML}{138579}
+\definecolor{dataText}{HTML}{075448}
+\definecolor{grpFill}{HTML}{F7FAFC}
+\definecolor{grpStroke}{HTML}{7FA4C0}
+\definecolor{lineCol}{HTML}{305A77}
+\definecolor{textCol}{HTML}{103555}
+\definecolor{mutedCol}{HTML}{4A6B82}
+\definecolor{bandFill}{HTML}{F2F7FB}
+
+\tikzset{
+  >=Stealth,
+  every node/.style={font=\sffamily\small, text=textCol},
+  basebox/.style={draw=boxStroke, fill=boxFill, rounded corners=2pt, line width=0.9pt, align=center, minimum height=7.5mm},
+  ctrlbox/.style={draw=ctrlStroke, fill=ctrlFill, text=ctrlText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  databox/.style={draw=dataStroke, fill=dataFill, text=dataText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  grpbox/.style={draw=grpStroke, fill=grpFill, rounded corners=3pt, line width=0.8pt},
+  solidarr/.style={draw=lineCol, line width=0.95pt, ->},
+  solidbi/.style={draw=lineCol, line width=0.95pt, <->},
+  dasharr/.style={draw=lineCol, line width=0.9pt, dashed, ->},
+  dashbi/.style={draw=lineCol, line width=0.9pt, dashed, <->},
+  dotline/.style={draw=grpStroke, line width=0.8pt, densely dotted},
+}
+\begin{document}
+
+\begin{tikzpicture}[x=1cm, y=1cm]
+  % Left panel: (a) packet switching (Mode-II/III)
+  \node[anchor=west, font=\sffamily\small\bfseries, text=dataText, align=left] at (0.0, 4.55)
+    {(a) packet switching (Mode-II/III)\\{\footnotesize 存储转发粒度 = 报文 $U$}};
+  \node[anchor=east, font=\ttfamily\footnotesize] at (0.85, 3.45) {hop1};
+  \node[anchor=east, font=\ttfamily\footnotesize] at (0.85, 2.75) {hop2};
+  \node[anchor=east, font=\ttfamily\footnotesize] at (0.85, 2.05) {hop3};
+  \node[anchor=east, font=\ttfamily\footnotesize] at (0.85, 1.4) {...};
+
+  \foreach \k in {0,1,2,3} {
+    \fill[dataStroke!85] (1.0+\k*0.44, 3.25) rectangle ++(0.40, 0.4);
+    \fill[dataStroke!70] (1.44+\k*0.44, 2.55) rectangle ++(0.40, 0.4);
+    \fill[dataStroke!55] (1.88+\k*0.44, 1.85) rectangle ++(0.40, 0.4);
+  }
+  \node[font=\ttfamily\footnotesize, text=mutedCol] at (2.1, 1.4) {...};
+  \draw[solidbi, draw=dataStroke] (2.6, 1.4) -- (4.3, 1.4) node[midway, above=1pt, font=\ttfamily\scriptsize, text=dataText] {$S/B$};
+  \node[anchor=west, font=\sffamily\footnotesize, text=dataText] at (0.35, 0.65) {$(2H-2)L + (2H-3)U/B + S/B$};
+
+  % Vertical separator
+  \draw[dotline] (6.15, 0.35) -- (6.15, 5.0);
+
+  % Right panel: (b) message switching (Mode-I)
+  \node[anchor=west, font=\sffamily\small\bfseries, text=ctrlText, align=left] at (6.65, 4.55)
+    {(b) message switching (Mode-I)\\{\footnotesize 存储转发粒度 = 消息 $M \times U$}};
+  \node[anchor=east, font=\ttfamily\footnotesize] at (7.5, 3.45) {hop1};
+  \node[anchor=east, font=\ttfamily\footnotesize] at (7.5, 2.75) {hop2};
+  \node[anchor=east, font=\ttfamily\footnotesize] at (7.5, 2.05) {hop3};
+  \node[anchor=east, font=\ttfamily\footnotesize] at (7.5, 1.4) {...};
+
+  \fill[ctrlStroke!85] (7.65, 3.25) rectangle ++(1.9, 0.4);
+  \fill[ctrlStroke!70] (9.65, 2.55) rectangle ++(1.9, 0.4);
+  \fill[ctrlStroke!55] (11.65, 1.85) rectangle ++(1.9, 0.4);
+  \node[font=\ttfamily\footnotesize, text=mutedCol] at (13.1, 1.4) {...};
+  \node[anchor=west, font=\sffamily\footnotesize, text=ctrlText] at (7.2, 0.65) {$(2H-2)L + (2H-3)MU/B + S/B$};
+
+  % Common time axis
+  \draw[solidarr, line width=1.1pt] (0.35, -0.05) -- (13.6, -0.05) node[midway, fill=white, inner sep=4pt, font=\ttfamily\small] {time};
+\end{tikzpicture}
+
+\end{document}
 ```
 
 </details>

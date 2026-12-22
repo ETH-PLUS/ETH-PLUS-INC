@@ -152,20 +152,77 @@
 <h2 id="2-系统架构与整体工作流程">2 系统架构与整体工作流程<a href="#2-%E7%B3%BB%E7%BB%9F%E6%9E%B6%E6%9E%84%E4%B8%8E%E6%95%B4%E4%BD%93%E5%B7%A5%E4%BD%9C%E6%B5%81%E7%A8%8B" class="anchor" aria-label="本节链接"></a></h2>
 <h3 id="21-系统组件">2.1 系统组件<a href="#21-%E7%B3%BB%E7%BB%9F%E7%BB%84%E4%BB%B6" class="anchor" aria-label="本节链接"></a></h3>
 <h4 id="图-1-系统组件与两类信道">图 1 系统组件与两类信道<a href="#%E5%9B%BE-1-%E7%B3%BB%E7%BB%9F%E7%BB%84%E4%BB%B6%E4%B8%8E%E4%B8%A4%E7%B1%BB%E4%BF%A1%E9%81%93" class="anchor" aria-label="本节链接"></a></h4>
-<p><a href="assets/figures/inc-2-01.svg" title="打开原图"><img src="assets/figures/inc-2-01.svg" alt="第 2 册图 1 · 控制信道与数据信道" width="372" height="571"></a></p>
+<p><a href="assets/figures/inc-2-01.svg" title="打开原图"><img src="assets/figures/inc-2-01.svg" alt="第 2 册图 1 · 控制信道与数据信道" width="449" height="270"></a></p>
 <p><a href="assets/figures/inc-2-01.svg">放大查看图 1（SVG）</a> · <a href="#%E6%8F%92%E5%9B%BE%E7%B4%A2%E5%BC%95">插图索引</a></p>
 <details>
-<summary>展开图 1 的原生 Mermaid 图</summary>
-<pre><code class="language-mermaid">flowchart TB
-    M["(1) IncManager"] &lt;--&gt;|"(a) OpenINC"| H["(2) CommLib"]
-    M &lt;--&gt;|"(b) OpenINC"| S["(3) IncAgent"]
-    H --&gt;|verbs| N["RoCE NIC"]
-    S --&gt;|SAI| E["IncEngine"]
-    N &lt;--&gt;|"(4) RoCEv2"| E
-    class M,H,S ctrl
-    class N,E data
-    classDef ctrl fill:#e4f1ff,stroke:#2373ae,color:#103c63,stroke-width:1.5px
-    classDef data fill:#d9f7f2,stroke:#138579,color:#075448,stroke-width:1.5px
+<summary>展开图 1 的 LaTeX TikZ 源码</summary>
+<pre><code class="language-latex">\documentclass[tikz,border=10pt]{standalone}
+\usepackage{xeCJK}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,decorations.pathreplacing,shapes.geometric}
+\setmainfont{Microsoft YaHei}
+\setsansfont{Microsoft YaHei}
+\setmonofont{Consolas}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+\setCJKmonofont{Microsoft YaHei}
+
+\definecolor{boxFill}{HTML}{EAF6FF}
+\definecolor{boxStroke}{HTML}{2873AA}
+\definecolor{ctrlFill}{HTML}{E4F1FF}
+\definecolor{ctrlStroke}{HTML}{2373AE}
+\definecolor{ctrlText}{HTML}{103C63}
+\definecolor{dataFill}{HTML}{D9F7F2}
+\definecolor{dataStroke}{HTML}{138579}
+\definecolor{dataText}{HTML}{075448}
+\definecolor{grpFill}{HTML}{F7FAFC}
+\definecolor{grpStroke}{HTML}{7FA4C0}
+\definecolor{lineCol}{HTML}{305A77}
+\definecolor{textCol}{HTML}{103555}
+\definecolor{mutedCol}{HTML}{4A6B82}
+
+\tikzset{
+  &gt;=Stealth,
+  every node/.style={font=\sffamily\small, text=textCol},
+  basebox/.style={draw=boxStroke, fill=boxFill, rounded corners=2pt, line width=0.9pt, align=center, minimum height=7.5mm},
+  ctrlbox/.style={draw=ctrlStroke, fill=ctrlFill, text=ctrlText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  databox/.style={draw=dataStroke, fill=dataFill, text=dataText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  grpbox/.style={draw=grpStroke, fill=grpFill, rounded corners=3pt, line width=0.8pt},
+  solidarr/.style={draw=lineCol, line width=0.95pt, -&gt;},
+  solidbi/.style={draw=lineCol, line width=0.95pt, &lt;-&gt;},
+}
+\begin{document}
+
+\begin{tikzpicture}[x=1cm, y=1cm]
+  % Top IncManager
+  \node[ctrlbox, minimum width=4.4cm, minimum height=0.9cm, font=\sffamily\small\bfseries] (im) at (5.5, 5.85) {(1) IncManager};
+
+  % Left Host box
+  \draw[grpbox, line width=1pt] (0.0, 0.85) rectangle (4.3, 4.4);
+  \node[font=\sffamily\small\bfseries, text=textCol, anchor=west] at (0.25, 4.05) {Host};
+  \node[ctrlbox, minimum width=3.2cm, minimum height=0.8cm] (cl) at (2.15, 3.2) {(2) CommLib};
+  \node[databox, minimum width=3.2cm, minimum height=0.8cm] (nic) at (2.15, 1.5) {RoCE NIC};
+  \draw[solidarr, line width=0.95pt] (cl.south) -- (nic.north) node[midway, right=3pt, font=\ttfamily\footnotesize] {verbs};
+
+  % Right Switch box
+  \draw[grpbox, line width=1pt] (6.7, 0.85) rectangle (11.0, 4.4);
+  \node[font=\sffamily\small\bfseries, text=textCol, anchor=west] at (6.95, 4.05) {Switch};
+  \node[ctrlbox, minimum width=3.2cm, minimum height=0.8cm] (ia) at (8.85, 3.2) {(3) IncAgent};
+  \node[databox, minimum width=3.2cm, minimum height=0.8cm] (ie) at (8.85, 1.5) {IncEngine};
+  \draw[solidarr, line width=0.95pt] (ia.south) -- (ie.north) node[midway, right=3pt, font=\ttfamily\footnotesize] {SAI};
+
+  % Control channels (a) and (b)
+  \draw[solidbi, line width=1pt] ($(im.south)+(-1.1,0)$) -- ++(0,-0.45) -| (cl.north)
+    node[pos=0.35, above=1pt, font=\sffamily\footnotesize] {(a) OpenINC};
+  \draw[solidbi, line width=1pt] ($(im.south)+(1.1,0)$) -- ++(0,-0.45) -| (ia.north)
+    node[pos=0.35, above=1pt, font=\sffamily\footnotesize] {(b) OpenINC};
+
+  % Bottom data channel (4) RoCEv2
+  \draw[solidbi, line width=1.1pt, draw=dataStroke] (nic.south) -- ++(0,-0.85) -| (ie.south)
+    node[pos=0.25, fill=white, inner sep=4pt, font=\sffamily\footnotesize\bfseries, text=dataText] {(4) RoCEv2};
+\end{tikzpicture}
+
+\end{document}
 </code></pre>
 </details>
 <details>
@@ -226,19 +283,101 @@
 </div><h3 id="22-incmanager-的子系统">2.2 IncManager 的子系统<a href="#22-incmanager-%E7%9A%84%E5%AD%90%E7%B3%BB%E7%BB%9F" class="anchor" aria-label="本节链接"></a></h3>
 <p>IncManager 由四个子系统构成：三个不保存持久状态的业务子系统（OpenINC 子系统、网络管理子系统、用户策略子系统），加一个只保存状态、只传递消息、不含业务逻辑的状态事件子系统。三个业务子系统之间不直接交互，一律经状态事件子系统读写状态或收发消息。</p>
 <h4 id="图-2-incmanager-的四个子系统">图 2 IncManager 的四个子系统<a href="#%E5%9B%BE-2-incmanager-%E7%9A%84%E5%9B%9B%E4%B8%AA%E5%AD%90%E7%B3%BB%E7%BB%9F" class="anchor" aria-label="本节链接"></a></h4>
-<p><a href="assets/figures/inc-2-02.svg" title="打开原图"><img src="assets/figures/inc-2-02.svg" alt="第 2 册图 2 · IncManager 子系统" width="623" height="421"></a></p>
+<p><a href="assets/figures/inc-2-02.svg" title="打开原图"><img src="assets/figures/inc-2-02.svg" alt="第 2 册图 2 · IncManager 子系统" width="595" height="413"></a></p>
 <p><a href="assets/figures/inc-2-02.svg">放大查看图 2（SVG）</a> · <a href="#%E6%8F%92%E5%9B%BE%E7%B4%A2%E5%BC%95">插图索引</a></p>
 <details>
-<summary>展开图 2 的原生 Mermaid 图</summary>
-<pre><code class="language-mermaid">flowchart TB
-    N["(2) 网络管理 · 拓扑与配置编排"] &lt;--&gt; B["(4) 状态与事件 · PHY / CFG / VIEW / TXN"]
-    P["(3) 用户策略 · 放置与资源分配"] &lt;--&gt; B
-    B &lt;--&gt; O["(1) OpenINC · 连接与消息"]
-    O &lt;--&gt;|RPC| C["CommLib / IncAgent"]
-    class B ctrl
-    class O data
-    classDef ctrl fill:#e4f1ff,stroke:#2373ae,color:#103c63,stroke-width:1.5px
-    classDef data fill:#d9f7f2,stroke:#138579,color:#075448,stroke-width:1.5px
+<summary>展开图 2 的 LaTeX TikZ 源码</summary>
+<pre><code class="language-latex">\documentclass[tikz,border=10pt]{standalone}
+\usepackage{xeCJK}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,decorations.pathreplacing,shapes.geometric}
+\setmainfont{Microsoft YaHei}
+\setsansfont{Microsoft YaHei}
+\setmonofont{Consolas}
+\setCJKmainfont{Microsoft YaHei}
+\setCJKsansfont{Microsoft YaHei}
+\setCJKmonofont{Microsoft YaHei}
+
+\definecolor{boxFill}{HTML}{EAF6FF}
+\definecolor{boxStroke}{HTML}{2873AA}
+\definecolor{ctrlFill}{HTML}{E4F1FF}
+\definecolor{ctrlStroke}{HTML}{2373AE}
+\definecolor{ctrlText}{HTML}{103C63}
+\definecolor{dataFill}{HTML}{D9F7F2}
+\definecolor{dataStroke}{HTML}{138579}
+\definecolor{dataText}{HTML}{075448}
+\definecolor{grpFill}{HTML}{F7FAFC}
+\definecolor{grpStroke}{HTML}{7FA4C0}
+\definecolor{lineCol}{HTML}{305A77}
+\definecolor{textCol}{HTML}{103555}
+\definecolor{mutedCol}{HTML}{4A6B82}
+\definecolor{bandFill}{HTML}{F2F7FB}
+
+\tikzset{
+  &gt;=Stealth,
+  every node/.style={font=\sffamily\small, text=textCol},
+  basebox/.style={draw=boxStroke, fill=boxFill, rounded corners=2pt, line width=0.9pt, align=center, minimum height=7.5mm},
+  ctrlbox/.style={draw=ctrlStroke, fill=ctrlFill, text=ctrlText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  databox/.style={draw=dataStroke, fill=dataFill, text=dataText, rounded corners=2pt, line width=1pt, align=center, minimum height=7.5mm},
+  grpbox/.style={draw=grpStroke, fill=grpFill, rounded corners=3pt, line width=0.8pt},
+  solidarr/.style={draw=lineCol, line width=0.95pt, -&gt;},
+  solidbi/.style={draw=lineCol, line width=0.95pt, &lt;-&gt;},
+  dasharr/.style={draw=lineCol, line width=0.9pt, dashed, -&gt;},
+  dashbi/.style={draw=lineCol, line width=0.9pt, dashed, &lt;-&gt;},
+  dotline/.style={draw=grpStroke, line width=0.8pt, densely dotted},
+}
+\begin{document}
+
+\begin{tikzpicture}[x=1cm, y=1cm]
+  % Outer IncManager box
+  \draw[grpbox, line width=1.1pt] (-0.35, 0.7) rectangle (14.4, 8.7);
+  \node[font=\sffamily\normalsize\bfseries, text=textCol] at (7.025, 8.32) {IncManager};
+
+  % Left 3 business subsystems
+  \node[basebox, minimum width=5.6cm, minimum height=1.85cm, align=center] (pol) at (2.8, 6.75)
+    {\textbf{(3) Policy Subsystem (pluggable)}\\[2pt]{\footnotesize\ttfamily placement + resource alloc}\\{\footnotesize\ttfamily EDT / spatial / temporal}};
+
+  \node[basebox, minimum width=5.6cm, minimum height=1.85cm, align=center] (net) at (2.8, 4.35)
+    {\textbf{(2) Network Management Subsystem}\\[2pt]{\footnotesize\ttfamily topology, rules, orchestration}\\{\footnotesize\ttfamily sole mediator, no state}};
+
+  \node[databox, minimum width=5.6cm, minimum height=1.55cm, align=center] (oi) at (2.8, 1.95)
+    {\textbf{(1) OpenINC Subsystem}\\[2pt]{\footnotesize\ttfamily connections only (no state r/w)}};
+
+  % Right: State &amp; Event Subsystem
+  \draw[draw=ctrlStroke, fill=ctrlFill!55, rounded corners=3pt, line width=1pt] (8.7, 1.1) rectangle (14.0, 7.75);
+  \node[font=\sffamily\small\bfseries, text=ctrlText] at (11.35, 7.4) {(4) State \&amp; Event Subsystem};
+
+  \node[draw=ctrlStroke, fill=white, rounded corners=2pt, line width=0.85pt, minimum width=4.75cm, align=left, inner sep=5pt, font=\ttfamily\scriptsize, text=textCol] (store) at (11.35, 4.85)
+    {\textbf{PHY}\ \ PhysicalNode, NodePort, Link\\[3pt]
+     \textbf{CFG}\ \ GroupRequest, IncTree, ...,\\
+     \ \ \ \ \ HostRule\\[3pt]
+     \textbf{VIEW} NodeRuleView, NodeSramView,\\
+     \ \ \ \ \ LinkLoadView\\[3pt]
+     \textbf{TXN}\ \ changesets};
+
+  \node[ctrlbox, minimum width=4.75cm, minimum height=1.05cm, align=center] (bus) at (11.35, 1.95)
+    {\textbf{MessageBus}\\{\footnotesize\ttfamily pub / sub}};
+
+  % Arrows: Policy &lt;-&gt; State &amp; Event
+  \draw[solidarr] ($(pol.east)+(0, 0.55)$) -- ($(8.7, 7.3)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {read PHY, VIEW};
+  \draw[solidarr] ($(pol.east)+(0, 0.0)$) -- ($(8.7, 6.75)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {write CFG txn};
+  \draw[dashbi] ($(pol.east)+(0, -0.55)$) -- ($(8.7, 6.2)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {pub / sub};
+
+  % Arrows: NetMgmt &lt;-&gt; State &amp; Event
+  \draw[solidarr] ($(net.east)+(0, 0.55)$) -- ($(8.7, 4.9)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {write PHY, CFG};
+  \draw[solidarr] ($(net.east)+(0, 0.0)$) -- ($(8.7, 4.35)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {read CFG, TXN};
+  \draw[dashbi] ($(net.east)+(0, -0.55)$) -- ($(8.7, 3.8)$) node[midway, above=-1pt, font=\ttfamily\scriptsize] {pub / sub};
+
+  % Arrows: OpenINC &lt;-&gt; MessageBus ONLY
+  \draw[dashbi] (oi.east) -- (bus.west) node[midway, above=1pt, font=\ttfamily\scriptsize] {pub / sub};
+
+  % Bottom Southbound RPC
+  \node[basebox, minimum width=6.4cm, minimum height=0.8cm] (peers) at (2.8, -0.95)
+    {IncAgent (switch) \ / \ CommLib (host)};
+  \draw[solidbi, line width=1pt] (oi.south) -- (peers.north) node[pos=0.72, right=5pt, font=\ttfamily\footnotesize] {OpenINC (RPC)};
+\end{tikzpicture}
+
+\end{document}
 </code></pre>
 </details>
 <details>
@@ -1089,7 +1228,7 @@ service MessageBusService {                                          // 7.2 节
 </ol>
 <h4 id="图-3-系统初始化建连能力上报拓扑探索">图 3 系统初始化：建连、能力上报、拓扑探索<a href="#%E5%9B%BE-3-%E7%B3%BB%E7%BB%9F%E5%88%9D%E5%A7%8B%E5%8C%96%E5%BB%BA%E8%BF%9E%E8%83%BD%E5%8A%9B%E4%B8%8A%E6%8A%A5%E6%8B%93%E6%89%91%E6%8E%A2%E7%B4%A2" class="anchor" aria-label="本节链接"></a></h4>
 <p>主机与交换机各自发起建连。两侧并列的同类请求及响应在图中分行列出。</p>
-<p><a href="assets/figures/inc-2-03.svg" title="打开原图"><img src="assets/figures/inc-2-03.svg" alt="第 2 册图 3 · 建连与拓扑发现" width="1045" height="1106"></a></p>
+<p><a href="assets/figures/inc-2-03.svg" title="打开原图"><img src="assets/figures/inc-2-03.svg" alt="第 2 册图 3 · 建连与拓扑发现" width="1202" height="1249"></a></p>
 <p><a href="assets/figures/inc-2-03.svg">放大查看图 3（SVG）</a> · <a href="#%E6%8F%92%E5%9B%BE%E7%B4%A2%E5%BC%95">插图索引</a></p>
 <details>
 <summary>展开图 3 的原生 Mermaid 图</summary>
@@ -1112,6 +1251,7 @@ service MessageBusService {                                          // 7.2 节
     N-&gt;&gt;O: INIT_LldpSend
     O-&gt;&gt;H: EmitLldp(port)
     O-&gt;&gt;S: EmitLldp(port)
+    Note right of S: LLDP out
     H--&gt;&gt;O: (4) LldpReceived
     S--&gt;&gt;O: LldpReceived
     O-&gt;&gt;N: INIT_LldpRecv
